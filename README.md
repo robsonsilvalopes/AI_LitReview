@@ -39,6 +39,7 @@ Searches in bibliographic databases are performed **outside** the tool; candidat
 | Feature | Description |
 |---------|-------------|
 | **Protocol & project management** | Per-SLR protocol; invite collaborators by email; role-based access. |
+| **Project export / import** | Save the planning of a project (protocol, question framework, search strings, research questions, criteria, prompt templates) as JSON and bring it into another project or a new one. |
 | **Study corpus** | Import references (Excel/CSV, BibTeX, RIS) linked to the database they came from; bulk PDF upload with automatic assignment when filenames match study IDs (e.g. `S1.pdf`). |
 | **Duplicate removal** | Resolve duplicates before selection. |
 | **Initial selection** | Title/abstract screening; unlimited **screenings** per activity (Human, AI OpenRouter, or AI Local). |
@@ -51,6 +52,15 @@ Searches in bibliographic databases are performed **outside** the tool; candidat
 | **LLM providers** | **OpenRouter** (cloud, pay-as-you-go) and **Ollama** (local, privacy-friendly). |
 
 ## What's new
+
+### Export and import a project's planning (JSON)
+
+The project page has an **Export / Import Project** button (`app/Http/Controllers/ProjectController.php`, `app/Services/ProjectImporter.php`):
+
+- **Export** (owner and collaborators): choose what to save — Protocol, Research Question Framework (with the search date range), Search Strings, Research Questions, Inclusion Criteria, Exclusion Criteria, Prompt Templates — and download a `.json` file. Internal ids, dates and users are left out, so the file can be used in any project.
+- **Import** (owner only): pick an export file; the modal shows the project it came from and the sections it holds, with their item counts, and imports the chosen ones in a single transaction. **Protocol** and **Research Question Framework** replace the project's values; the other sections are **added** to the existing items, skipping items with the same text (case and extra spaces ignored). Codes such as `RQ1`, `IC1`, `EC1` are kept when free in the project, otherwise the next free code is given. Invalid values (unknown framework, bad dates, unknown template type) are dropped.
+- **New project from a file**: the **Create New Project** form has an optional export file field. Its protocol fills the form (and the name, when empty), and the chosen sections are imported with the new project.
+- **JSON fields** downloads `project-export-format.md`, the description of every field of the file with an example, so a file can also be written by hand or by another tool.
 
 ### Import from BibTeX and RIS, linked to the source database
 
@@ -302,7 +312,7 @@ Ollama URL examples: `http://ollama:11434/` (Docker), `http://host.docker.intern
 
 ### 2. Create project and define the protocol
 
-On the **dashboard** (`/`), create an SLR **project** and define:
+On the **dashboard** (`/`), create an SLR **project** — empty, or from a JSON file exported from another project (see [Export and import a project's planning](#export-and-import-a-projects-planning-json)) — and define:
 
 - **Research questions**
 - **Search strings** and the document databases they are run on (also used to tag BibTeX/RIS imports)
@@ -310,6 +320,8 @@ On the **dashboard** (`/`), create an SLR **project** and define:
 - **Extraction fields** (data extraction form)
 - **Collaborators** (email invitation)
 - **Prompt templates** for selection and extraction (the **Prompt Templates** card, also in the Review steps menu)
+
+The planning can be saved and reused at any time with **Export / Import Project** on the project page.
 
 ### 3. Import studies and remove duplicates
 
