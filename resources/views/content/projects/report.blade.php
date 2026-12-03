@@ -17,14 +17,19 @@
                 </div>
                 @endif
                 
-                <!-- Generate Report Button -->
-                <div class="d-flex justify-content-end gap-2 mb-3">
-                    <a href="{{ route('projects.prisma', $project) }}" class="btn btn-outline-primary">
-                        <i class="icon-base ri ri-flow-chart me-1"></i>PRISMA 2020
+                <!-- Back and Generate Report Buttons -->
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <a href="{{ route('projects.show', $project) }}" class="btn btn-label-secondary">
+                        <i class="icon-base ri ri-arrow-left-line me-1"></i>Back
                     </a>
-                    <a href="{{ route('projects.report.generate', $project) }}" class="btn btn-primary" target="_blank">
-                        <i class="icon-base ri ri-file-pdf-line me-1"></i>Generate Report
-                    </a>
+                    <div class="d-flex gap-2">
+                        <a href="{{ route('projects.prisma', $project) }}" class="btn btn-outline-primary">
+                            <i class="icon-base ri ri-flow-chart me-1"></i>PRISMA 2020
+                        </a>
+                        <a href="{{ route('projects.report.generate', $project) }}" class="btn btn-primary" target="_blank">
+                            <i class="icon-base ri ri-file-pdf-line me-1"></i>Generate Report
+                        </a>
+                    </div>
                 </div>
                 
                 <!-- Research Questions Table -->
