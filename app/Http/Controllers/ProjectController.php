@@ -70,6 +70,79 @@ class ProjectController extends Controller
         return view('content.projects.show', compact('project', 'statistics', 'steps'));
     }
 
+    /** Sections a project export can contain, by request key. */
+    public const EXPORT_SECTIONS = [
+        'protocol' => 'Protocol',
+        'question_framework' => 'Research Question Framework',
+        'search_strings' => 'Search Strings',
+        'research_questions' => 'Research Questions',
+        'inclusion_criteria' => 'Inclusion Criteria',
+        'exclusion_criteria' => 'Exclusion Criteria',
+        'prompt_templates' => 'Prompt Templates',
+    ];
+
+    /**
+     * Download the chosen sections of the project's planning as a JSON file.
+     */
+    public function export(Request $request, Project $project)
+    {
+        if (!$this->hasAccess($project)) {
+            abort(403, 'Unauthorized access to this project.');
+        }
+
+        $validated = $request->validate([
+            'sections' => 'required|array|min:1',
+            'sections.*' => ['string', \Illuminate\Validation\Rule::in(array_keys(self::EXPORT_SECTIONS))],
+        ], [
+            'sections.required' => 'Select at least one item to export.',
+        ]);
+        $sections = array_values(array_intersect(array_keys(self::EXPORT_SECTIONS), $validated['sections']));
+
+        $data = [
+            'format' => 'ai-litreview-project',
+            'version' => 1,
+            'exported_at' => now()->toIso8601String(),
+            'project' => ['name' => $project->name],
+            'sections' => $sections,
+        ];
+
+        foreach ($sections as $section) {
+            $data[$section] = match ($section) {
+                'protocol' => [
+                    'description' => $project->description,
+                    'objective' => $project->objetivo,
+                    'research_time_interval' => $project->research_time_interval,
+                    'area' => $project->area,
+                    'type_of_publication' => $project->type_of_publication,
+                ],
+                'question_framework' => [
+                    'framework' => $project->question_framework,
+                    'elements' => $project->question_framework_elements ?? [],
+                    'search_date_limit' => (bool) $project->search_date_limit,
+                    'search_date_from' => $project->search_date_from?->format('Y-m-d'),
+                    'search_date_to' => $project->search_date_to?->format('Y-m-d'),
+                ],
+                'search_strings' => $project->searchStrings()->orderBy('id')
+                    ->get(['database', 'api_source', 'string'])->toArray(),
+                'research_questions' => $project->researchQuestions()->orderBy('id')
+                    ->get(['custom_id', 'research_question', 'answer'])->toArray(),
+                'inclusion_criteria' => $project->inclusionCriterias()->orderBy('id')
+                    ->get(['custom_id', 'inclusion_criteria'])->toArray(),
+                'exclusion_criteria' => $project->exclusionCriterias()->orderBy('id')
+                    ->get(['custom_id', 'exclusion_criteria'])->toArray(),
+                'prompt_templates' => $project->templates()->orderBy('type')->orderBy('id')
+                    ->get(['name', 'type', 'template'])->toArray(),
+            };
+        }
+
+        $slug = \Illuminate\Support\Str::slug($project->name) ?: 'project';
+        $filename = $slug . '-export-' . now()->format('Y-m-d') . '.json';
+
+        return response()->streamDownload(function () use ($data) {
+            echo json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }, $filename, ['Content-Type' => 'application/json; charset=utf-8']);
+    }
+
     public function store(Request $request)
     {
         try {

@@ -7,11 +7,16 @@
     <div class="col-12">
         <div class="card">
             <div class="card-body">
-                <div class="position-relative">
+                <div class="d-flex justify-content-between align-items-start gap-2">
                     <h2 class="card-title mb-3" id="project-name">{{ $project->name }}</h2>
-                    <button type="button" class="btn btn-sm btn-icon btn-label-primary position-absolute top-0 end-0 edit-project-btn" data-bs-toggle="modal" data-bs-target="#editProjectModal" style="opacity: 0; transition: opacity 0.3s;">
-                        <i class="icon-base ri ri-pencil-line"></i>
-                    </button>
+                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                        <button type="button" class="btn btn-sm btn-icon btn-label-primary edit-project-btn" data-bs-toggle="modal" data-bs-target="#editProjectModal" style="opacity: 0; transition: opacity 0.3s;">
+                            <i class="icon-base ri ri-pencil-line"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#projectTransferModal">
+                            <i class="icon-base ri ri-arrow-up-down-line me-1"></i>Export / Import Project
+                        </button>
+                    </div>
                 </div>
                 <!-- Protocol Section -->
                 <div class="mt-4">
@@ -1207,6 +1212,8 @@
 </div>
 
 @include('content.projects.partials.project-steps-menu')
+
+@include('content.projects.partials.project-transfer-modal')
 
 <!-- Delete Project Button -->
 <div class="row mt-4">
