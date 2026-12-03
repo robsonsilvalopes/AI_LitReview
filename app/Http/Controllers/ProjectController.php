@@ -143,8 +143,99 @@ class ProjectController extends Controller
         }, $filename, ['Content-Type' => 'application/json; charset=utf-8']);
     }
 
-    public function store(Request $request)
+    /**
+     * Import the chosen sections of a project export file into this project (owner only).
+     */
+    public function import(Request $request, Project $project, \App\Services\ProjectImporter $importer)
     {
+        if (!$this->isOwner($project)) {
+            return response()->json(['success' => false, 'message' => 'Only the project owner can import.'], 403);
+        }
+
+        $validated = $request->validate([
+            'file' => 'required|file|max:10240',
+            'sections' => 'required|array|min:1',
+            'sections.*' => ['string', \Illuminate\Validation\Rule::in(array_keys(self::EXPORT_SECTIONS))],
+        ], [
+            'sections.required' => 'Select at least one item to import.',
+        ]);
+
+        $data = $this->readExportFile($validated['file']);
+        if ($data === null) {
+            return response()->json(['success' => false, 'message' => self::NOT_AN_EXPORT], 422);
+        }
+
+        $sections = array_values(array_intersect(array_keys(self::EXPORT_SECTIONS), $validated['sections']));
+        $summary = $importer->import($project, $data, $sections, Auth::id());
+
+        if ($summary === []) {
+            return response()->json(['success' => false, 'message' => 'The file has none of the selected items.'], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Project data imported.',
+            'summary' => collect($summary)->map(fn ($result, $key) => [
+                'label' => self::EXPORT_SECTIONS[$key],
+                'result' => $result,
+            ])->values(),
+        ]);
+    }
+
+    /**
+     * Download the field reference of the project export JSON, as Markdown.
+     */
+    public function exportFormat()
+    {
+        $markdown = view('content.projects.export-format', [
+            'format' => \App\Services\ProjectImporter::FORMAT,
+            'sections' => self::EXPORT_SECTIONS,
+            'frameworks' => \App\Services\QuestionFramework::FRAMEWORKS,
+            'apiSources' => \App\Models\SearchString::API_SOURCES,
+            'templateTypes' => [
+                'initial' => 'initial screening, titles and abstracts',
+                'final' => 'final screening, full texts',
+                'extraction' => 'data extraction',
+            ],
+        ])->render();
+
+        return response()->streamDownload(function () use ($markdown) {
+            echo $markdown;
+        }, 'project-export-format.md', ['Content-Type' => 'text/markdown; charset=utf-8']);
+    }
+
+    private const NOT_AN_EXPORT ='The file is not a project export of this application.';
+
+    /**
+     * The decoded project export file, or null when the file is not one.
+     */
+    private function readExportFile(\Illuminate\Http\UploadedFile $file): ?array
+    {
+        $data = json_decode((string) file_get_contents($file->getRealPath()), true);
+
+        return is_array($data) && ($data['format'] ?? null) === \App\Services\ProjectImporter::FORMAT ? $data : null;
+    }
+
+    /**
+     * Create a project; with an export file, the chosen sections of it are imported into the new
+     * project (the protocol comes in the form fields, which the page fills from the file).
+     */
+    public function store(Request $request, \App\Services\ProjectImporter $importer)
+    {
+        $importSections = array_diff(array_keys(self::EXPORT_SECTIONS), ['protocol']);
+        $request->validate([
+            'import_file' => 'nullable|file|max:10240',
+            'import_sections' => 'nullable|array',
+            'import_sections.*' => ['string', \Illuminate\Validation\Rule::in($importSections)],
+        ]);
+        $importData = null;
+        if ($request->hasFile('import_file')) {
+            $importData = $this->readExportFile($request->file('import_file'));
+            if ($importData === null) {
+                return response()->json(['success' => false, 'message' => self::NOT_AN_EXPORT], 422);
+            }
+        }
+
         try {
             $validated = $request->validate([
                 'name' => 'required|string|max:255',
@@ -157,11 +248,20 @@ class ProjectController extends Controller
 
             // Associate project with authenticated user
             $validated['user_id'] = Auth::id();
-            $project = Project::create($validated);
-            $project->refresh(); // Ensure we have the latest data including ID
+            $project = \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $importData, $request, $importSections, $importer) {
+                $project = Project::create($validated);
 
-            // Add project owner as collaborator automatically
-            $project->collaborators()->syncWithoutDetaching([Auth::id()]);
+                // Add project owner as collaborator automatically
+                $project->collaborators()->syncWithoutDetaching([Auth::id()]);
+
+                if ($importData !== null) {
+                    $sections = array_values(array_intersect($importSections, (array) $request->input('import_sections', [])));
+                    $importer->import($project, $importData, $sections, Auth::id());
+                }
+
+                return $project;
+            });
+            $project->refresh(); // Ensure we have the latest data including ID
 
             // Clear menu cache for the current user
             Cache::forget('menu_data_user_' . Auth::id());
@@ -179,6 +279,8 @@ class ProjectController extends Controller
                     'type_of_publication' => $project->type_of_publication,
                 ]
             ]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
         } catch (\Illuminate\Database\QueryException $e) {
             return response()->json([
                 'success' => false,

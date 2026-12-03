@@ -1440,62 +1440,6 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    // Handle create project form
-    const createForm = document.getElementById('createProjectForm');
-    if (createForm) {
-        createForm.addEventListener('submit', function(e) {
-            e.preventDefault();
-            
-            const formData = {
-                name: document.getElementById('create_project_name').value,
-                description: document.getElementById('create_project_description').value,
-                _token: document.querySelector('meta[name="csrf-token"]').content
-            };
-
-            fetch('/projects', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': formData._token
-                },
-                body: JSON.stringify({
-                    name: formData.name,
-                    description: formData.description
-                })
-            })
-            .then(response => {
-                if (!response.ok) {
-                    throw new Error('Network response was not ok');
-                }
-                return response.json();
-            })
-            .then(data => {
-                console.log('Project created:', data);
-                
-                if (data.success && data.project && data.project.id) {
-                    const modal = bootstrap.Modal.getInstance(document.getElementById('createProjectModal'));
-                    modal.hide();
-                    
-                    // Reset form
-                    createForm.reset();
-                    
-                    // Small delay to ensure cache is cleared on server
-                    setTimeout(() => {
-                        // Redirect to the newly created project page
-                        window.location.href = '/projects/' + data.project.id;
-                    }, 100);
-                } else {
-                    alert('Error creating project: ' + (data.message || 'Unknown error'));
-                    console.error('Error data:', data);
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                alert('Error creating project. Please try again.');
-            });
-        });
-    }
-
     // Function to update Protocol section
     function updateProtocolSection(project) {
         // Update Description

@@ -120,7 +120,9 @@ Route::middleware('auth')->group(function () {
     Route::delete('/projects/{project}', [ProjectController::class, 'destroy'])->name('projects.destroy');
 
     // Project Collaborators
-    Route::get('/projects/{project}/export', [ProjectController::class, 'export'])->name('projects.export');
+    Route::get('/project-export-format', [ProjectController::class, 'exportFormat'])->name('projects.export-format');
+    Route::get('/projects/{project}/export',[ProjectController::class, 'export'])->name('projects.export');
+    Route::post('/projects/{project}/import', [ProjectController::class, 'import'])->name('projects.import');
     Route::get('/projects/{project}/collaborators',[ProjectController::class, 'getCollaborators'])->name('projects.collaborators.index');
     Route::post('/projects/{project}/collaborators', [ProjectController::class, 'addCollaborator'])->name('projects.collaborators.store');
     Route::delete('/projects/{project}/collaborators/{user}', [ProjectController::class, 'removeCollaborator'])->name('projects.collaborators.destroy');

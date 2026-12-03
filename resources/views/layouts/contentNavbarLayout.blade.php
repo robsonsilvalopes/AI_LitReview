@@ -197,6 +197,24 @@ $container = ($container ?? 'container-xxl');
             </div>
             <form id="createProjectForm">
                 <div class="modal-body">
+                    <div class="mb-3 pb-3 border-bottom">
+                        <label for="create_project_import_file" class="form-label">Import from a project export (optional)</label>
+                        <input type="file" id="create_project_import_file" class="form-control" accept=".json,application/json">
+                        <small class="text-muted">A JSON file made with Export / Import Project. Its protocol fills the fields below.</small>
+                        <div id="createProjectImportSections" class="mt-2 d-none">
+                            <p class="small mb-1">Also import:</p>
+                            @foreach (\App\Http\Controllers\ProjectController::EXPORT_SECTIONS as $key => $label)
+                                @continue($key === 'protocol')
+                                <div class="form-check mb-1 create-import-row" data-section="{{ $key }}">
+                                    <input class="form-check-input" type="checkbox" value="{{ $key }}" id="create-import-{{ $key }}" checked>
+                                    <label class="form-check-label" for="create-import-{{ $key }}">
+                                        {{ $label }} <span class="text-muted small create-import-count"></span>
+                                    </label>
+                                </div>
+                            @endforeach
+                        </div>
+                        <div id="createProjectImportError" class="alert alert-danger small mt-2 mb-0 d-none"></div>
+                    </div>
                     <div class="row">
                         <div class="col mb-3">
                             <label for="create_project_name" class="form-label">Project Name <span class="text-danger">*</span></label>
@@ -570,6 +588,72 @@ window.showToast = function(message, type = 'success') {
     document.addEventListener('DOMContentLoaded', function() {
         const createForm = document.getElementById('createProjectForm');
         if (createForm) {
+            // Optional project export file: fills the protocol fields and lists the other sections to import
+            const importFile = document.getElementById('create_project_import_file');
+            const importSections = document.getElementById('createProjectImportSections');
+            const importError = document.getElementById('createProjectImportError');
+            const importRows = Array.from(createForm.querySelectorAll('.create-import-row'));
+            let importValid = false;
+            const protocolFields = {
+                description: 'create_project_description',
+                objective: 'create_project_objetivo',
+                research_time_interval: 'create_project_research_time_interval',
+                area: 'create_project_area',
+                type_of_publication: 'create_project_type_of_publication'
+            };
+            const resetImport = function() {
+                importValid = false;
+                importSections.classList.add('d-none');
+                importError.classList.add('d-none');
+            };
+            const showImportError = function(message) {
+                importError.textContent = message;
+                importError.classList.remove('d-none');
+            };
+            importFile.addEventListener('change', function() {
+                resetImport();
+                const file = importFile.files[0];
+                if (!file) return;
+                file.text().then(function(text) {
+                    let data;
+                    try {
+                        data = JSON.parse(text);
+                    } catch (err) {
+                        showImportError('The file is not valid JSON.');
+                        return;
+                    }
+                    if (!data || data.format !== 'ai-litreview-project') {
+                        showImportError('The file is not a project export of this application.');
+                        return;
+                    }
+                    importValid = true;
+                    const nameInput = document.getElementById('create_project_name');
+                    if (!nameInput.value.trim() && data.project && data.project.name) {
+                        nameInput.value = data.project.name;
+                    }
+                    if (data.protocol && typeof data.protocol === 'object') {
+                        Object.entries(protocolFields).forEach(function([key, id]) {
+                            const input = document.getElementById(id);
+                            if (input && data.protocol[key] !== undefined) input.value = data.protocol[key] || '';
+                        });
+                    }
+                    let found = 0;
+                    importRows.forEach(function(row) {
+                        const value = data[row.dataset.section];
+                        const present = value !== undefined && value !== null && typeof value === 'object';
+                        row.classList.toggle('d-none', !present);
+                        row.querySelector('input').checked = present;
+                        row.querySelector('.create-import-count').textContent = Array.isArray(value) ? '(' + value.length + ')' : '';
+                        if (present) found++;
+                    });
+                    importSections.classList.toggle('d-none', found === 0);
+                });
+            });
+            document.getElementById('createProjectModal').addEventListener('hidden.bs.modal', function() {
+                importFile.value = '';
+                resetImport();
+            });
+
             createForm.addEventListener('submit', function(e) {
                 e.preventDefault();
                 
@@ -591,21 +675,33 @@ window.showToast = function(message, type = 'success') {
                     submitButton.textContent = 'Creating...';
                 }
 
+                if (importFile.files[0] && !importValid) {
+                    if (submitButton) {
+                        submitButton.disabled = false;
+                        submitButton.textContent = originalText;
+                    }
+                    showImportError('Choose a valid project export file or clear the field.');
+                    return;
+                }
+
+                const body = new FormData();
+                ['name', 'description', 'objetivo', 'research_time_interval', 'area', 'type_of_publication']
+                    .forEach(key => body.append(key, formData[key]));
+                if (importFile.files[0]) {
+                    body.append('import_file', importFile.files[0]);
+                    importRows.forEach(function(row) {
+                        const box = row.querySelector('input');
+                        if (!row.classList.contains('d-none') && box.checked) body.append('import_sections[]', box.value);
+                    });
+                }
+
                 fetch('/projects', {
                     method: 'POST',
                     headers: {
-                        'Content-Type': 'application/json',
                         'X-CSRF-TOKEN': formData._token,
                         'Accept': 'application/json'
                     },
-                    body: JSON.stringify({
-                        name: formData.name,
-                        description: formData.description,
-                        objetivo: formData.objetivo,
-                        research_time_interval: formData.research_time_interval,
-                        area: formData.area,
-                        type_of_publication: formData.type_of_publication
-                    })
+                    body: body
                 })
                 .then(response => {
                     if (!response.ok) {
