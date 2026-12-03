@@ -646,5 +646,7 @@ use Illuminate\Support\Str;
         <p>No extractions defined.</p>
         @endif
     </div>
+
+    @include('content.projects.partials.report-quality')
 </body>
 </html>

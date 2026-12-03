@@ -208,9 +208,38 @@
                    </div>
                </div>
            </div>
+           @if($project->quality_assessment)
+           <div class="col-md-4 mb-4">
+               <div class="card position-relative" style="overflow: hidden; cursor: pointer;" onclick="window.location.href='{{ route('projects.quality', $project) }}'">
+                   <div class="position-absolute top-0 end-0" style="font-size: 150px; font-weight: 700; background: linear-gradient(135deg, #e0e2e8 30%, #a0a2a8 80%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; line-height: 1; z-index: 0; user-select: none; transform: translate(-10%, 0%);">6</div>
+                   <div class="card-body position-relative" style="z-index: 1;">
+                       <div class="d-flex justify-content-between align-items-center mb-3">
+                           <div class="d-flex align-items-center gap-2">
+                               <div class="avatar">
+                                   <div class="avatar-initial bg-warning rounded shadow-xs">
+                                       <i class="icon-base ri ri-award-line icon-24px"></i>
+                                   </div>
+                               </div>
+                               <h6 class="card-title mb-0">Quality Assessment</h6>
+                           </div>
+                       </div>
+                       <div id="chart-quality" style="min-height: 207px;"></div>
+                       <div class="mt-3">
+                           <div class="d-flex justify-content-between mb-1">
+                               <span class="text-muted">Progress</span>
+                               <span class="text-muted" id="quality-progress-text">0%</span>
+                           </div>
+                           <div class="progress" style="height: 8px;">
+                               <div class="progress-bar" id="quality-progress-bar" role="progressbar" style="width: 0%" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+                           </div>
+                       </div>
+                   </div>
+               </div>
+           </div>
+           @endif
            <div class="col-md-4 mb-4">
                <div class="card position-relative" style="overflow: hidden; cursor: pointer;" onclick="window.location.href='{{ route('projects.report', $project) }}'">
-                   <div class="position-absolute top-0 end-0" style="font-size: 150px; font-weight: 700; background: linear-gradient(135deg, #e0e2e8 30%, #a0a2a8 80%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; line-height: 1; z-index: 0; user-select: none; transform: translate(-10%, 0%);">6</div>
+                   <div class="position-absolute top-0 end-0" style="font-size: 150px; font-weight: 700; background: linear-gradient(135deg, #e0e2e8 30%, #a0a2a8 80%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; line-height: 1; z-index: 0; user-select: none; transform: translate(-10%, 0%);">{{ $project->quality_assessment ? 7 : 6 }}</div>
                    <div class="card-body position-relative" style="z-index: 1;">
                        <div class="d-flex justify-content-between align-items-center mb-3">
                            <div class="d-flex align-items-center gap-2">
@@ -616,6 +645,11 @@
                             <label for="project_type_of_publication" class="form-label">Type of Publication</label>
                             <input type="text" id="project_type_of_publication" name="type_of_publication" class="form-control" placeholder="e.g., Journal Article, Conference Paper" value="{{ $project->type_of_publication }}">
                         </div>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="project_quality_assessment" @checked($project->quality_assessment)>
+                        <label class="form-check-label" for="project_quality_assessment">Quality assessment phase</label>
+                        <small class="text-muted d-block">Adds the quality assessment step (after data extraction). Turning it off hides the step; its questions and assessments are kept.</small>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -1337,11 +1371,17 @@ document.addEventListener('DOMContentLoaded', function() {
                     objetivo: formData.objetivo,
                     research_time_interval: formData.research_time_interval,
                     area: formData.area,
-                    type_of_publication: formData.type_of_publication
+                    type_of_publication: formData.type_of_publication,
+                    quality_assessment: document.getElementById('project_quality_assessment').checked
                 })
             })
             .then(response => response.json())
             .then(data => {
+                if (data.success && data.project.quality_assessment !== @json((bool) $project->quality_assessment)) {
+                    // The phase was turned on or off: the cards, templates and steps change
+                    window.location.reload();
+                    return;
+                }
                 if (data.success) {
                     const projectId = document.getElementById('project_id').value;
                     const oldName = document.getElementById('project-name').textContent;
@@ -3375,6 +3415,9 @@ function initializeStatisticsCharts() {
         new ApexCharts(document.querySelector('#chart-final-selection'), emptyDonutOptions()).render();
         new ApexCharts(document.querySelector('#chart-extraction'), emptyDonutOptions()).render();
         new ApexCharts(document.querySelector('#chart-report'), emptyDonutOptions()).render();
+        if (document.querySelector('#chart-quality')) {
+            new ApexCharts(document.querySelector('#chart-quality'), emptyDonutOptions()).render();
+        }
 
         const zeroProgressIds = [
             ['studies-progress-text', 'studies-progress-bar'],
@@ -3382,6 +3425,7 @@ function initializeStatisticsCharts() {
             ['initial-selection-progress-text', 'initial-selection-progress-bar'],
             ['final-selection-progress-text', 'final-selection-progress-bar'],
             ['extraction-progress-text', 'extraction-progress-bar'],
+            ['quality-progress-text', 'quality-progress-bar'],
             ['report-progress-text', 'report-progress-bar']
         ];
 
@@ -4000,8 +4044,34 @@ function initializeStatisticsCharts() {
     document.getElementById('extraction-progress-text').textContent = extractionProgress + '%';
     document.getElementById('extraction-progress-bar').style.width = extractionProgress + '%';
     document.getElementById('extraction-progress-bar').setAttribute('aria-valuenow', extractionProgress);
+
+    // Card 6 (when enabled): Quality assessment - studies of the final selection assessed
+    if (document.querySelector('#chart-quality')) {
+        const quality = statistics.quality || {};
+        const qualityAssessed = quality.assessed || 0;
+        const qualityTotal = quality.total || 0;
+        const qualityProgress = quality.progress || 0;
+        new ApexCharts(document.querySelector('#chart-quality'), {
+            series: [1],
+            chart: { type: 'donut', height: 207, fontFamily: 'var(--bs-font-family-base)' },
+            plotOptions: { pie: { donut: { size: '70%', labels: {
+                show: true,
+                name: { show: true, fontSize: '15px', fontWeight: 400, color: 'var(--bs-body-color)', offsetY: 24, formatter: () => 'Assessed' },
+                value: { show: true, fontSize: '24px', fontWeight: 500, color: 'var(--bs-heading-color)', offsetY: -10, formatter: () => qualityAssessed + '/' + qualityTotal },
+                total: { show: false }
+            } } } },
+            labels: ['Quality'],
+            colors: [qualityAssessed > 0 ? 'var(--bs-primary)' : 'rgba(240,242,248,1)'],
+            dataLabels: { enabled: false },
+            legend: { show: false },
+            tooltip: { enabled: false }
+        }).render();
+        document.getElementById('quality-progress-text').textContent = qualityProgress + '%';
+        document.getElementById('quality-progress-bar').style.width = qualityProgress + '%';
+        document.getElementById('quality-progress-bar').setAttribute('aria-valuenow', qualityProgress);
+    }
     
-    // Card 6: Report - Show answered research questions
+    // Card 6/7: Report - Show answered research questions
     const reportAnswered = {{ $statistics['report']['answered'] ?? 0 }};
     const reportTotal = {{ $statistics['report']['total'] ?? 0 }};
     const reportProgress = {{ $statistics['report']['progress'] ?? 0 }};

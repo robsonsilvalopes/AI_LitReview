@@ -16,6 +16,7 @@ class Project extends Model
         'research_time_interval',
         'area',
         'type_of_publication',
+        'quality_assessment',
         'user_id',
         'prisma_flow',
         'prisma_checklist',
@@ -31,6 +32,7 @@ class Project extends Model
         'prisma_checklist' => 'array',
         'question_framework_elements' => 'array',
         'search_date_limit' => 'boolean',
+        'quality_assessment' => 'boolean',
         'search_date_from' => 'date:Y-m-d',
         'search_date_to' => 'date:Y-m-d',
     ];
@@ -140,6 +142,22 @@ class Project extends Model
     }
 
     /**
+     * Questions of the quality assessment (QA1, QA2...), when the project uses that phase.
+     */
+    public function qualityQuestions()
+    {
+        return $this->hasMany(QualityQuestion::class);
+    }
+
+    /**
+     * Quality assessment runs (human or AI) of the project.
+     */
+    public function qualityAssessments()
+    {
+        return $this->hasMany(QualityAssessment::class);
+    }
+
+    /**
      * Get the extractions for the project.
      */
     public function extractions()
@@ -157,6 +175,8 @@ class Project extends Model
             'initialScreening' => $this->initialScreenings()->where($field ?? 'id', $value)->first(),
             'finalScreening' => $this->finalScreenings()->where($field ?? 'id', $value)->first(),
             'extraction' => $this->extractions()->where($field ?? 'id', $value)->first(),
+            'qualityAssessment' => $this->qualityAssessments()->where($field ?? 'id', $value)->first(),
+            'qualityQuestion' => $this->qualityQuestions()->where($field ?? 'id', $value)->first(),
             'study' => $this->studies()->where($field ?? 'id', $value)->first(),
             default => null,
         };

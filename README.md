@@ -29,7 +29,7 @@ AI LitReview follows the established SLR process (planning → execution → rep
 | Phase | Activities in AI LitReview |
 |-------|---------------------------|
 | **Planning** | Protocol definition: research questions (RQs), search strings, inclusion criteria (ICs), exclusion criteria (ECs), and the data extraction form (extraction fields). |
-| **Execution** | Study import (Excel/CSV, BibTeX/RIS, manual entry, bulk PDF upload), duplicate removal, **initial selection** (title/abstract), **final selection** (full-text PDF), and **data extraction**. |
+| **Execution** | Study import (Excel/CSV, BibTeX/RIS, manual entry, bulk PDF upload), duplicate removal, **initial selection** (title/abstract), **final selection** (full-text PDF), **data extraction**, and an optional **quality assessment** of the included studies. |
 | **Reporting** | Study Flow Diagram (Sankey chart), answers to RQs via **Retrieval-Augmented Generation (RAG)** over included PDFs, and evidence export (including **XLS export** per phase). |
 
 Searches in bibliographic databases are performed **outside** the tool; candidate studies are then imported into the project.
@@ -45,6 +45,7 @@ Searches in bibliographic databases are performed **outside** the tool; candidat
 | **Initial selection** | Title/abstract screening; unlimited **screenings** per activity (Human, AI OpenRouter, or AI Local). |
 | **Final selection** | Full-text screening using the Markdown version of each study's PDF. |
 | **Data extraction** | Configurable extraction fields; human and AI extraction with structured JSON outputs; the passages each AI answer came from are highlighted in the article, one color per field. |
+| **Quality assessment** | Optional phase, turned on per project: questions with a code, the dimension assessed and one or more scores (each with when to apply it); human or AI assessments with a total score per study. |
 | **Prompt templates** | Per-project, per-activity templates with dynamic variables (see [Prompt templates](#prompt-templates)). |
 | **Human-in-the-loop** | Compare multiple LLM outputs (e.g. Likert scores per criterion) before include/exclude decisions. |
 | **Transparency** | Per-study **token usage**, **processing time**, and **cost (USD)** for API-based screenings. |
@@ -53,11 +54,22 @@ Searches in bibliographic databases are performed **outside** the tool; candidat
 
 ## What's new
 
+### Quality assessment of the included studies
+
+An optional phase, turned on with **Quality assessment phase** when creating or editing the project (`projects.quality_assessment`). When on, the project page shows the card **6 Quality Assessment** (the **Report** becomes **7**), the **Review steps** menu shows the step after data extraction, and the **Prompt Templates** card gets a **Quality assessment** tab. Turning it off hides the phase; its questions and assessments are kept.
+
+- **Questions** (`app/Http/Controllers/QualityQuestionController.php`): code (`QA1`, `QA2`... generated when empty), the **dimension** assessed (e.g. *Rigor*, *Credibility*) and the question, with **one or more scores**, each a number with the description of when to apply it (e.g. 1 = clearly stated, 0.5 = partially, 0 = not stated). Codes and the scores of a question must be unique.
+- **Assessments** (`app/Http/Controllers/QualityAssessmentController.php`): as many as needed, each **Human**, **AI OpenRouter** or **AI Local** (Ollama), over the studies included in the final selection. An AI assessment uses a model, a quality assessment prompt template and a temperature, and runs in the queue (`ProcessQualityAssessment`, `ProcessQualityAssessmentStudy`); it can be reprocessed for every study or only the pending ones.
+- **Assessment page**: the score of each question and the total per study (e.g. *2.5 / 3*). The study window shows the PDF and the article (Markdown) next to the questions, with the scores to choose, a justification, the AI's answer and the passages it quoted highlighted in the article. **Download Excel** gives the scores, totals and justifications, with a sheet of the questions.
+- **AI templates**: `[[qualityquestions]]` is replaced with the questions, their scores and the JSON to answer (`app/Services/QualityAssessmentAi.php`). A score the AI gives that is not one of the question's scores is not saved; its value is shown in the justification.
+- **Report and PRISMA**: the report (screen and print) has a **Quality Assessment** section with the questions, the assessments and the scores per study; the PRISMA checklist fills items **11** (risk of bias assessment: the questions and who assessed) and **18** (risk of bias in studies: the scores per study) in *Recorded in the tool* (`app/Services/QualityReport.php`).
+- **Export / import**: the **Quality Assessment** section of the project JSON holds whether the phase is on and the questions with their scores; importing it turns the phase on and adds the questions.
+
 ### Export and import a project's planning (JSON)
 
 The project page has an **Export / Import Project** button (`app/Http/Controllers/ProjectController.php`, `app/Services/ProjectImporter.php`):
 
-- **Export** (owner and collaborators): choose what to save — Protocol, Research Question Framework (with the search date range), Search Strings, Research Questions, Inclusion Criteria, Exclusion Criteria, Prompt Templates — and download a `.json` file. Internal ids, dates and users are left out, so the file can be used in any project.
+- **Export** (owner and collaborators): choose what to save — Protocol, Research Question Framework (with the search date range), Search Strings, Research Questions, Inclusion Criteria, Exclusion Criteria, Prompt Templates, Quality Assessment (when the phase is on, and its questions) — and download a `.json` file. Internal ids, dates and users are left out, so the file can be used in any project.
 - **Import** (owner only): pick an export file; the modal shows the project it came from and the sections it holds, with their item counts, and imports the chosen ones in a single transaction. **Protocol** and **Research Question Framework** replace the project's values; the other sections are **added** to the existing items, skipping items with the same text (case and extra spaces ignored). Codes such as `RQ1`, `IC1`, `EC1` are kept when free in the project, otherwise the next free code is given. Invalid values (unknown framework, bad dates, unknown template type) are dropped.
 - **New project from a file**: the **Create New Project** form has an optional export file field. Its protocol fills the form (and the name, when empty), and the chosen sections are imported with the new project.
 - **JSON fields** downloads `project-export-format.md`, the description of every field of the file with an example, so a file can also be written by hand or by another tool.
@@ -350,7 +362,14 @@ The planning can be saved and reused at any time with **Export / Import Project*
 - In the study window, open **Article (Markdown)** to see the passages behind each AI answer highlighted in the field's color, or use **Show in article** next to a field.
 - Multiple extractions with different models can be compared.
 
-### 7. Report generation
+### 7. Quality assessment (optional)
+
+- Turn on **Quality assessment phase** in the project (create or edit form).
+- On the **Quality Assessment** page, add the questions: code, dimension, question and the scores with when to apply each.
+- Add a **Quality assessment** prompt template with `[[qualityquestions]]` to run AI assessments.
+- Run human and/or AI assessments; in each one, review the scores per study and download them as Excel.
+
+### 8. Report generation
 
 - Open **Report** for the protocol summary, **Study Flow Diagram (Sankey)**, and **RAG-based answers** to RQs from included studies.
 - Open **Report → PRISMA 2020** for the PRISMA 2020 flow diagram (SVG/PNG) and the filled checklist (XLSX).
@@ -364,7 +383,7 @@ The planning can be saved and reused at any time with **Export / Import Project*
 
 ## Prompt templates
 
-Templates belong to a **project** (`templates.project_id`) and are managed in the **Prompt Templates** card of the project page (tabs for initial selection, final selection and data extraction), also reached from the **Review steps** menu (*Prompt templates*, done when the project has at least one template of each phase) and from the **Manage templates** link of the screening and extraction forms. The owner creates, edits and deletes them; collaborators view them. When creating an initial or final screening or an extraction, only the project's templates of that phase are listed, and a template of another project is refused. **Copy from another project** copies one of the owner's templates from another project (or one not linked to any project) into this one; the copy is independent.
+Templates belong to a **project** (`templates.project_id`) and are managed in the **Prompt Templates** card of the project page (tabs for initial selection, final selection, data extraction and, when the project uses that phase, quality assessment), also reached from the **Review steps** menu (*Prompt templates*, done when the project has at least one template of each phase) and from the **Manage templates** link of the screening and extraction forms. The owner creates, edits and deletes them; collaborators view them. When creating an initial or final screening or an extraction, only the project's templates of that phase are listed, and a template of another project is refused. **Copy from another project** copies one of the owner's templates from another project (or one not linked to any project) into this one; the copy is independent.
 
 When this was introduced, existing templates were linked to the project whose screenings or extractions used them (a template used by several projects was copied so each has its own); unused templates went to the owner's project when the owner had a single one, otherwise they stayed unlinked and can be copied into a project. The global **Templates** item of the left menu was removed: `/templates` leads to the dashboard, and `/projects/{id}/templates` to the card.
 
@@ -379,11 +398,13 @@ Templates support **dynamic variables** substituted at runtime:
 | `[[exclusioncriteria]]` | Selection activities (from protocol ECs) |
 | `[[pico]]` | Any template: the project's research question framework (PICO, PICOC, PCC...) with descriptions and keywords; empty when none |
 | `[[jsondata]]` | Data extraction: the JSON to answer (one key per field ID plus `_evidence`) and the instructions for each field and for the passages |
+| `[[qualityquestions]]` | Quality assessment: the questions with their scores, the JSON to answer (one key per question code with `score` and `justification`, plus `_evidence`) and the instructions |
 
 The template form has an **Insert example** button that fills the template with an example structure for its type (`app/Services/TemplateExamples.php`), to adapt by replacing the text in `[BRACKETS]`:
 
 - **Initial** and **final selection**: the standard **1-7 Likert scale** (1 = strongly disagree … 4 = neutral / cannot be determined … 7 = strongly agree) for each inclusion and exclusion criterion, screening rules, the overall decision rule, and the answer `{"criteria": [{"id": "IC1", "score": 6, "justification": "..."}], "overall": "include"}`. A criterion counts as applying with score 6 or 7, as read by `AiScreeningCriteria`.
 - **Data extraction**: `[[jsondata]]`, `[[fullstudy]]`, extraction rules, and the answer with one key per field ID plus `_evidence`.
+- **Quality assessment**: `[[qualityquestions]]`, `[[fullstudy]]`, assessment rules, and the answer `{"QA1": {"score": 1, "justification": "..."}, "_evidence": {...}}`.
 
 LLM responses for selection and extraction use a **JSON output schema** for deterministic parsing. Researchers can run **multiple screenings** on the same activity with different models and templates and compare results before human decisions.
 

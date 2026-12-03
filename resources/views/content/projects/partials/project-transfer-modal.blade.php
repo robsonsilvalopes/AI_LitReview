@@ -85,6 +85,7 @@
                                     <div class="alert alert-warning small mt-3 mb-0">
                                         Protocol and Research Question Framework replace this project's current values.
                                         The other items are added to the existing ones; items with the same text are skipped.
+                                        Quality Assessment turns that phase on (never off) and adds its questions with their scores.
                                     </div>
                                 </div>
 

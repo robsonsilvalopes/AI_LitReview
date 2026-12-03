@@ -27,6 +27,7 @@ class ProjectStatistics
             SUM(status_selecao_inicial = 1 AND status_selecao_final = 1) AS fin_yes,
             SUM(status_selecao_inicial = 1 AND status_selecao_final = 0) AS fin_no,
             SUM(status_selecao_inicial = 1 AND status_selecao_final IS NULL) AS fin_null,
+            SUM(status_selecao_final = 1) AS final_included,
             SUM(status_extracao = 1) AS ext_yes,
             SUM(status_extracao = 0) AS ext_no,
             SUM(status_extracao IS NULL) AS ext_null,
@@ -39,6 +40,17 @@ class ProjectStatistics
         $initialTotal = $n('dup_yes');
         $finalTotal = $n('fin_total');
         $extractionsCount = $project->extractions()->count();
+        // Quality assessment (optional phase): runs, and studies of the final selection assessed by any run
+        $qualityCount = $project->quality_assessment ? $project->qualityAssessments()->count() : 0;
+        $qualityAssessed = $qualityCount > 0
+            ? DB::table('study_quality_scores')
+                ->join('quality_assessments', 'quality_assessments.id', '=', 'study_quality_scores.quality_assessment_id')
+                ->join('studies', 'studies.id', '=', 'study_quality_scores.study_id')
+                ->where('quality_assessments.project_id', $project->id)
+                ->where('studies.status_selecao_final', 1)
+                ->distinct()
+                ->count('study_quality_scores.study_id')
+            : 0;
         $rqTotal = $project->researchQuestions()->count();
         $rqAnswered = $project->researchQuestions()->whereNotNull('answer')->where('answer', '!=', '')->count();
 
@@ -77,6 +89,14 @@ class ProjectStatistics
                 'null' => $n('ext_null'),
                 'count' => $extractionsCount,
                 'progress' => $extractionsCount > 0 ? 100 : 0,
+            ],
+            'quality' => [
+                'enabled' => (bool) $project->quality_assessment,
+                'count' => $qualityCount,
+                'assessed' => $qualityAssessed,
+                // Same studies as the assessments: those included in the final selection
+                'total' => $n('final_included'),
+                'progress' => $percent($qualityAssessed, $n('final_included')),
             ],
             'report' => [
                 'answered' => $rqAnswered,

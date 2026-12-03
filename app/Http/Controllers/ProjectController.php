@@ -79,6 +79,7 @@ class ProjectController extends Controller
         'inclusion_criteria' => 'Inclusion Criteria',
         'exclusion_criteria' => 'Exclusion Criteria',
         'prompt_templates' => 'Prompt Templates',
+        'quality_assessment' => 'Quality Assessment',
     ];
 
     /**
@@ -132,6 +133,15 @@ class ProjectController extends Controller
                     ->get(['custom_id', 'exclusion_criteria'])->toArray(),
                 'prompt_templates' => $project->templates()->orderBy('type')->orderBy('id')
                     ->get(['name', 'type', 'template'])->toArray(),
+                'quality_assessment' => [
+                    'enabled' => (bool) $project->quality_assessment,
+                    'questions' => array_map(fn ($q) => [
+                        'custom_id' => $q['custom_id'],
+                        'dimension' => $q['dimension'],
+                        'question' => $q['question'],
+                        'options' => array_map(fn ($o) => ['score' => $o['score'], 'description' => $o['description']], $q['options']),
+                    ], QualityQuestionController::listFor($project)),
+                ],
             };
         }
 
@@ -196,6 +206,7 @@ class ProjectController extends Controller
                 'initial' => 'initial screening, titles and abstracts',
                 'final' => 'final screening, full texts',
                 'extraction' => 'data extraction',
+                'quality' => 'quality assessment',
             ],
         ])->render();
 
@@ -244,10 +255,12 @@ class ProjectController extends Controller
                 'research_time_interval' => 'nullable|string|max:255',
                 'area' => 'nullable|string|max:255',
                 'type_of_publication' => 'nullable|string|max:255',
+                'quality_assessment' => 'nullable|boolean',
             ]);
 
             // Associate project with authenticated user
             $validated['user_id'] = Auth::id();
+            $validated['quality_assessment'] = $request->boolean('quality_assessment');
             $project = \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $importData, $request, $importSections, $importer) {
                 $project = Project::create($validated);
 
@@ -277,6 +290,7 @@ class ProjectController extends Controller
                     'research_time_interval' => $project->research_time_interval,
                     'area' => $project->area,
                     'type_of_publication' => $project->type_of_publication,
+                'quality_assessment' => (bool) $project->quality_assessment,
                 ]
             ]);
         } catch (\Illuminate\Validation\ValidationException $e) {
@@ -313,7 +327,14 @@ class ProjectController extends Controller
             'research_time_interval' => 'nullable|string|max:255',
             'area' => 'nullable|string|max:255',
             'type_of_publication' => 'nullable|string|max:255',
+            'quality_assessment' => 'nullable|boolean',
         ]);
+        // Kept as it is when the form does not send it
+        if ($request->has('quality_assessment')) {
+            $validated['quality_assessment'] = $request->boolean('quality_assessment');
+        } else {
+            unset($validated['quality_assessment']);
+        }
 
         $project->update($validated);
         $project->refresh();
@@ -332,6 +353,7 @@ class ProjectController extends Controller
                 'research_time_interval' => $project->research_time_interval,
                 'area' => $project->area,
                 'type_of_publication' => $project->type_of_publication,
+                'quality_assessment' => (bool) $project->quality_assessment,
             ]
         ]);
     }

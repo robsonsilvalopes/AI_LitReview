@@ -6,6 +6,9 @@
 @php
     $tplCanEdit = $project->user_id === auth()->id();
     $tplCounts = $project->templates()->selectRaw('type, COUNT(*) as total')->groupBy('type')->pluck('total', 'type');
+    // Template types shown: quality assessment only when the project uses that phase
+    $tplTypes = ['initial' => 'Initial', 'final' => 'Final', 'extraction' => 'Extraction'] + ($project->quality_assessment ? ['quality' => 'Quality'] : []);
+    $tplTabLabels = ['initial' => 'Initial selection', 'final' => 'Final selection', 'extraction' => 'Data extraction', 'quality' => 'Quality assessment'];
 @endphp
 <div class="row mt-4 project-step-anchor" id="prompt-templates">
     <div class="col-12">
@@ -18,11 +21,11 @@
             </div>
             <div class="card-body">
                 <ul class="nav nav-tabs mb-3" role="tablist">
-                    @foreach(['initial' => 'Initial', 'final' => 'Final', 'extraction' => 'Extraction'] as $tplType => $tplLabel)
+                    @foreach($tplTypes as $tplType => $tplLabel)
                     <li class="nav-item" role="presentation">
                         <button class="nav-link{{ $loop->first ? ' active' : '' }}" data-bs-toggle="tab" data-bs-target="#templatesTab{{ $tplLabel }}"
                                 type="button" role="tab" data-template-type="{{ $tplType }}">
-                            {{ $tplLabel === 'Extraction' ? 'Data extraction' : $tplLabel . ' selection' }}
+                            {{ $tplTabLabels[$tplType] }}
                             <span class="badge bg-label-primary ms-1">{{ (int) ($tplCounts[$tplType] ?? 0) }}</span>
                         </button>
                     </li>
@@ -104,6 +107,33 @@
                     </table>
                 </div>
             </div>
+            @if($project->quality_assessment)
+            <div class="tab-pane fade" id="templatesTabQuality" role="tabpanel">
+                @if($tplCanEdit)
+                <div class="d-flex justify-content-end gap-2 mb-3">
+                    <button type="button" class="btn btn-outline-primary btn-sm" onclick="openCopyTemplateModal('quality')">
+                        <i class="icon-base ri ri-file-copy-line me-1"></i>Copy from another project
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="openAddTemplateModal('quality')">
+                        <i class="icon-base ri ri-add-line me-1"></i>Add Quality Template
+                    </button>
+                </div>
+                @endif
+                <div class="table-responsive">
+                    <table id="templatesTableQuality" class="table table-hover" style="width:100%">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Template</th>
+                                <th>Created At</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+            @endif
                 </div>
             </div>
         </div>
@@ -218,6 +248,34 @@
                             </div>
                         </div>
                     </div>
+                    <div class="row" id="templateOutputQuality" style="display: none;">
+                        <div class="col-12 mb-3">
+                            <div id="templateQualityWarning" class="alert alert-warning" style="display: none;">
+                                <i class="icon-base ri ri-error-warning-line me-2"></i>
+                                This template does not contain <code>[[qualityquestions]]</code>. Without it the AI does not receive the
+                                quality questions nor their scores, so no score can be saved.
+                            </div>
+                            <div class="alert alert-info mb-0">
+                                <i class="icon-base ri ri-information-line me-2"></i>
+                                <strong>Output:</strong> The JSON response has one key per quality question, named by its code
+                                (<code>QA1</code>, <code>QA2</code>, ...), with the chosen score and a justification, and an
+                                <code>_evidence</code> key with the passages of the study each score is based on:
+                                <pre class="mb-2 mt-2 bg-white p-2 rounded" style="font-size: 0.875rem;"><code>{
+  "QA1": { "score": 1, "justification": "..." },
+  "QA2": { "score": 0.5, "justification": "..." },
+  "_evidence": {
+    "QA1": ["passage copied word for word from the study"],
+    "QA2": []
+  }
+}</code></pre>
+                                <ul class="mb-0 ps-3">
+                                    <li><code>[[qualityquestions]]</code> is replaced with the project's questions, the scores of each one with
+                                        when to apply them, this JSON structure and its instructions. Keep it in the template.</li>
+                                    <li>A score that is not one of the question's scores is not saved; the value the AI gave is shown in the justification.</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
                         </div>
                     </div>
                 </div>
@@ -278,8 +336,8 @@ document.addEventListener('DOMContentLoaded', function() {
         'X-Requested-With': 'XMLHttpRequest'
     };
     const notify = (message, type) => typeof window.showToast === 'function' ? window.showToast(message, type) : alert(message);
-    const tables = {initial: 'templatesTableInitial', final: 'templatesTableFinal', extraction: 'templatesTableExtraction'};
-    const labels = {initial: 'initial selection', final: 'final selection', extraction: 'data extraction'};
+    const tables = {initial: 'templatesTableInitial', final: 'templatesTableFinal', extraction: 'templatesTableExtraction', quality: 'templatesTableQuality'};
+    const labels = {initial: 'initial selection', final: 'final selection', extraction: 'data extraction', quality: 'quality assessment'};
     let copyType = 'initial';
 
     window.openCopyTemplateModal = function(type) {
@@ -322,6 +380,8 @@ document.addEventListener('DOMContentLoaded', function() {
 <script>
 // Templates of this project
 const templatesBase = @json(url('/projects/' . $project->id . '/templates'));
+// Template type => the DataTable of its tab (the quality tab exists only when the project uses that phase)
+const templateTables = {initial: 'templatesTableInitial', final: 'templatesTableFinal', extraction: 'templatesTableExtraction', quality: 'templatesTableQuality'};
 const canEditTemplates = @json($tplCanEdit);
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -372,9 +432,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         const $table = jQuery('#' + tableId);
         
-        const tableVar = templateType === 'initial' ? 'templatesTableInitial' : 
-                        templateType === 'final' ? 'templatesTableFinal' : 
-                        'templatesTableExtraction';
+        const tableVar = templateTables[templateType] || 'templatesTableInitial';
         window[tableVar] = $table.DataTable({
             processing: true,
             serverSide: true,
@@ -455,11 +513,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 initTemplatesTable('templatesTableInitial', 'initial');
                 initTemplatesTable('templatesTableFinal', 'final');
                 initTemplatesTable('templatesTableExtraction', 'extraction');
+                if (document.getElementById('templatesTableQuality')) {
+                    initTemplatesTable('templatesTableQuality', 'quality');
+                }
                 // Tables in hidden tabs get their widths when their tab is shown
                 document.querySelectorAll('#prompt-templates [data-bs-toggle="tab"]').forEach(tab => {
                     tab.addEventListener('shown.bs.tab', function() {
-                        const tables = {initial: 'templatesTableInitial', final: 'templatesTableFinal', extraction: 'templatesTableExtraction'};
-                        const table = window[tables[tab.dataset.templateType]];
+                        const table = window[templateTables[tab.dataset.templateType]];
                         if (table) table.columns.adjust();
                     });
                 });
@@ -477,16 +537,7 @@ document.addEventListener('DOMContentLoaded', function() {
     window.openEditTemplateModal = function(id, templateType) {
         editTemplateId = id;
         editTemplateType = templateType || 'initial';
-        let tableVar;
-        if (editTemplateType === 'initial') {
-            tableVar = 'templatesTableInitial';
-        } else if (editTemplateType === 'final') {
-            tableVar = 'templatesTableFinal';
-        } else if (editTemplateType === 'extraction') {
-            tableVar = 'templatesTableExtraction';
-        } else {
-            tableVar = 'templatesTableInitial';
-        }
+        const tableVar = templateTables[editTemplateType] || 'templatesTableInitial';
         const row = window[tableVar].row(function(idx, data) {
             return data.id === id;
         }).data();
@@ -541,13 +592,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     const modal = bootstrap.Modal.getInstance(document.getElementById('templateModal'));
                     modal.hide();
                     // Reload the appropriate table based on template type
-                    const savedTemplateType = formData.type;
-                    if (savedTemplateType === 'initial' && window.templatesTableInitial) {
-                        window.templatesTableInitial.ajax.reload();
-                    } else if (savedTemplateType === 'final' && window.templatesTableFinal) {
-                        window.templatesTableFinal.ajax.reload();
-                    } else if (savedTemplateType === 'extraction' && window.templatesTableExtraction) {
-                        window.templatesTableExtraction.ajax.reload();
+                    const savedTable = window[templateTables[formData.type]];
+                    if (savedTable) {
+                        savedTable.ajax.reload();
                     }
                     if (typeof window.showToast === 'function') {
                         window.showToast(data.message || 'Template saved successfully', 'success');
@@ -587,16 +634,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (data.success) {
                     const modal = bootstrap.Modal.getInstance(document.getElementById('deleteTemplateModal'));
                     modal.hide();
-                    // Reload both tables to ensure consistency
-                    if (window.templatesTableInitial) {
-                        window.templatesTableInitial.ajax.reload();
-                    }
-                    if (window.templatesTableFinal) {
-                        window.templatesTableFinal.ajax.reload();
-                    }
-                    if (window.templatesTableExtraction) {
-                        window.templatesTableExtraction.ajax.reload();
-                    }
+                    // Reload every table to ensure consistency
+                    Object.values(templateTables).forEach(name => {
+                        if (window[name]) window[name].ajax.reload();
+                    });
                     if (typeof window.showToast === 'function') {
                         window.showToast(data.message || 'Template deleted successfully', 'success');
                     } else {
@@ -624,7 +665,8 @@ document.addEventListener('DOMContentLoaded', function() {
         const titleMap = {
             'initial': 'Initial',
             'final': 'Final',
-            'extraction': 'Extraction'
+            'extraction': 'Extraction',
+            'quality': 'Quality'
         };
         document.getElementById('templateModalTitle').textContent = 'Add ' + (titleMap[templateType] || 'Initial') + ' Template';
         updateAvailableVariables(templateType);
@@ -634,8 +676,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function updateAvailableVariables(templateType) {
         const isExtraction = templateType === 'extraction';
-        document.getElementById('templateOutputScreening').style.display = isExtraction ? 'none' : '';
+        const isQuality = templateType === 'quality';
+        document.getElementById('templateOutputScreening').style.display = isExtraction || isQuality ? 'none' : '';
         document.getElementById('templateOutputExtraction').style.display = isExtraction ? '' : 'none';
+        document.getElementById('templateOutputQuality').style.display = isQuality ? '' : 'none';
         updateJsondataWarning();
         updateTemplateExampleButton();
 
@@ -646,6 +690,12 @@ document.addEventListener('DOMContentLoaded', function() {
                                      '<li><code>[[fullstudy]]</code> - Full text of the study (Markdown generated from its PDF)</li>' +
                                      '<li><code>[[inclusioncriteria]]</code> - Inclusion criteria</li>' +
                                      '<li><code>[[exclusioncriteria]]</code> - Exclusion criteria</li>' +
+                                     '<li><code>[[pico]]</code> - Research question framework of the project (PICO, PICOC, PCC...), empty when none</li>';
+        } else if (templateType === 'quality') {
+            variablesList.innerHTML = '<li><code>[[id]]</code> - Study ID</li>' +
+                                     '<li><code>[[title]]</code> - Study title</li>' +
+                                     '<li><code>[[fullstudy]]</code> - Full text of the study (Markdown generated from its PDF)</li>' +
+                                     '<li><code>[[qualityquestions]]</code> - The quality questions with their scores, and the JSON to answer (one key per question code plus <code>_evidence</code>)</li>' +
                                      '<li><code>[[pico]]</code> - Research question framework of the project (PICO, PICOC, PCC...), empty when none</li>';
         } else if (templateType === 'extraction') {
             variablesList.innerHTML = '<li><code>[[id]]</code> - Study ID</li>' +
@@ -670,7 +720,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const templateExampleLabels = {
         initial: 'Insert example (Likert 1-7, title/abstract)',
         final: 'Insert example (Likert 1-7, full text)',
-        extraction: 'Insert example (JSON with evidence)'
+        extraction: 'Insert example (JSON with evidence)',
+        quality: 'Insert example (scores with evidence)'
     };
     function updateTemplateExampleButton() {
         const type = document.getElementById('template_type_hidden').value;
@@ -693,10 +744,12 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     function updateJsondataWarning() {
-        const isExtraction = document.getElementById('template_type_hidden').value === 'extraction';
+        const type = document.getElementById('template_type_hidden').value;
         const content = document.getElementById('template_content').value;
         document.getElementById('templateJsondataWarning').style.display =
-            isExtraction && content.trim() !== '' && !/\[\[jsondata\]\]/i.test(content) ? '' : 'none';
+            type === 'extraction' && content.trim() !== '' && !/\[\[jsondata\]\]/i.test(content) ? '' : 'none';
+        document.getElementById('templateQualityWarning').style.display =
+            type === 'quality' && content.trim() !== '' && !/\[\[qualityquestions\]\]/i.test(content) ? '' : 'none';
     }
     document.getElementById('template_content').addEventListener('input', updateJsondataWarning);
 

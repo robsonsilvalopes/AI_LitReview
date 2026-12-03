@@ -210,6 +210,44 @@ class PrismaChecklist
                 . $project->researchQuestions->map(fn ($rq, $i) => ($rq->custom_id ?: 'RQ' . ($i + 1)) . ': ' . trim($rq->research_question))->implode("\n");
         }
 
+        // 11. Study risk of bias assessment, 18. Risk of bias in studies: the quality assessment phase
+        $quality = app(QualityReport::class)->for($project);
+        if ($quality['enabled'] && $quality['questions']) {
+            $lines = ['Quality assessment of the included studies with ' . count($quality['questions']) . ' questions (maximum total score '
+                . QualityReport::format($quality['max_total']) . '):'];
+            foreach ($quality['questions'] as $q) {
+                $lines[] = $q['custom_id'] . ($q['dimension'] ? ' [' . $q['dimension'] . ']' : '') . ': ' . $q['question']
+                    . ' Scores: ' . implode('; ', array_map(fn ($o) => $o['label'] . ($o['description'] ? ' = ' . $o['description'] : ''), $q['options'])) . '.';
+            }
+            foreach ($quality['assessments'] as $a) {
+                $lines[] = 'Quality assessment "' . $a['name'] . '"' . ($a['date'] ? ' (' . $a['date'] . ')' : '') . ': ' . $a['who'];
+            }
+            if (count($quality['assessments']) > 1) {
+                $lines[] = 'State whether the assessments were done independently and how disagreements were resolved.';
+            }
+            $s['11'] = implode("\n", $lines);
+
+            $results = [];
+            foreach ($quality['assessments'] as $a) {
+                $assessed = array_filter($a['studies'], fn ($st) => $st['assessed']);
+                if (!$assessed) {
+                    continue;
+                }
+                $results[] = 'Quality assessment "' . $a['name'] . '" (' . count($assessed) . ' of ' . count($a['studies']) . ' studies, maximum ' . QualityReport::format($quality['max_total']) . '):';
+                foreach ($assessed as $st) {
+                    $parts = [];
+                    foreach ($quality['questions'] as $q) {
+                        $parts[] = $q['custom_id'] . ' ' . QualityReport::format($st['scores'][$q['id']] ?? null);
+                    }
+                    $results[] = ($st['custom_id'] ?: '-') . ': ' . QualityReport::format($st['total']) . ' (' . implode(', ', $parts) . ')';
+                }
+            }
+            if ($results) {
+                $results[] = 'The scores per study can be downloaded from each assessment (Download Excel) on the Quality Assessment page.';
+                $s['18'] = implode("\n", $results);
+            }
+        }
+
         // 16a / 16b. Study selection
         $n = $flow['numbers'];
         $lines = ['Records identified: ' . $flow['identified'] . ' ('

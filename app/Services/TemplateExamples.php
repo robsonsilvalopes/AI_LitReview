@@ -18,6 +18,7 @@ class TemplateExamples
             'initial' => self::initial(),
             'final' => self::final(),
             'extraction' => self::extraction(),
+            'quality' => self::quality(),
         ];
     }
 
@@ -144,6 +145,27 @@ Example (the values and passages are illustrative):
     "ED3": []
   }
 }
+TXT;
+    }
+
+    public static function quality(): string
+    {
+        return <<<'TXT'
+Assume you are a researcher in [YOUR RESEARCH AREA], conducting a [systematic literature review / systematic mapping study] on [REVIEW TOPIC]. The study below has already been included. Assess its quality by answering the quality assessment questions listed below, based on its full text.
+
+[[pico]]
+
+[[qualityquestions]]
+
+Study full text:
+[[fullstudy]]
+
+Assessment rules:
+- Base each score only on what the full text reports. Do not give credit for information that is not stated.
+- For each question, choose exactly one of its possible scores, following the description of when to apply each score.
+- When the study does not report what a question asks, choose the score described for "not reported" or the lowest score.
+- Write a short justification (one or two sentences) for every score, citing what the study reports.
+Return ONLY valid JSON, with no text before or after it, in the format shown above: one key per question code ("QA1", "QA2", ...) with its "score" and "justification", plus the "_evidence" key with the passages copied word for word from the study.
 TXT;
     }
 }

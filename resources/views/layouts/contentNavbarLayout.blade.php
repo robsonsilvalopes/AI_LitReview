@@ -251,6 +251,11 @@ $container = ($container ?? 'container-xxl');
                             <input type="text" id="create_project_type_of_publication" name="type_of_publication" class="form-control" placeholder="e.g., Journal Article, Conference Paper">
                         </div>
                     </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="create_project_quality_assessment">
+                        <label class="form-check-label" for="create_project_quality_assessment">Quality assessment phase</label>
+                        <small class="text-muted d-block">Adds the quality assessment step (after data extraction). It can be changed later when editing the project.</small>
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
@@ -637,6 +642,9 @@ window.showToast = function(message, type = 'success') {
                             if (input && data.protocol[key] !== undefined) input.value = data.protocol[key] || '';
                         });
                     }
+                    if (data.quality_assessment && data.quality_assessment.enabled) {
+                        document.getElementById('create_project_quality_assessment').checked = true;
+                    }
                     let found = 0;
                     importRows.forEach(function(row) {
                         const value = data[row.dataset.section];
@@ -687,6 +695,7 @@ window.showToast = function(message, type = 'success') {
                 const body = new FormData();
                 ['name', 'description', 'objetivo', 'research_time_interval', 'area', 'type_of_publication']
                     .forEach(key => body.append(key, formData[key]));
+                body.append('quality_assessment', document.getElementById('create_project_quality_assessment').checked ? '1' : '0');
                 if (importFile.files[0]) {
                     body.append('import_file', importFile.files[0]);
                     importRows.forEach(function(row) {

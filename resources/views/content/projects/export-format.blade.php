@@ -30,7 +30,7 @@ tool, as long as it follows the fields below.
 | `project` | object | no | `{ "name": string }`: name of the exported project. When creating a project from the file, it fills the name field if that is empty. |
 | `sections` | array of strings | no | Sections included in the file. Informative only: the import looks at the section fields themselves. |
 @foreach ($sections as $key => $label)
-| `{!! $key !!}` | {!! in_array($key, ['protocol', 'question_framework']) ? 'object' : 'array of objects' !!} | no | {!! $label !!} (see below). |
+| `{!! $key !!}` | {!! in_array($key, ['protocol', 'question_framework', 'quality_assessment']) ? 'object' : 'array of objects' !!} | no | {!! $label !!} (see below). |
 @endforeach
 
 ## `protocol` (object)
@@ -117,6 +117,24 @@ An item with the same `database` and `string` as an existing one is skipped.
 
 An item with the same `type`, `name` and `template` as an existing one is skipped.
 
+## `quality_assessment` (object)
+
+The optional quality assessment phase of the project: whether it is on, and its questions.
+
+| Field | Type | Description |
+|---|---|---|
+| `enabled` | boolean | Whether the project uses the quality assessment phase. `true` turns the phase on in the project; `false` never turns it off. |
+| `questions` | array of objects | The quality assessment questions (table below). |
+
+Each question:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `custom_id` | string | no | Question code, e.g. `QA1`. Kept when the project does not use it yet; otherwise, or when missing, the next free `QAn` is given. Up to 30 characters. |
+| `dimension` | string or null | no | Quality dimension the question assesses (e.g. `Rigor`, `Credibility`). Up to 255 characters. |
+| `question` | string | yes | The question. A question whose text already exists in the project is skipped. |
+| `options` | array of objects | yes | The scores the question can get, at least one and at most 20: `{ "score": number, "description": string or null }`, where `description` says when to apply the score. Scores that are not numbers, and repeated scores, are dropped; a question left without scores is skipped. |
+
 ## Example
 
 ```json
@@ -125,7 +143,7 @@ An item with the same `type`, `name` and `template` as an existing one is skippe
     "version": 1,
     "exported_at": "2026-01-31T14:05:00+00:00",
     "project": { "name": "Example review" },
-    "sections": ["protocol", "question_framework", "search_strings", "research_questions", "inclusion_criteria", "exclusion_criteria", "prompt_templates"],
+    "sections": ["protocol", "question_framework", "search_strings", "research_questions", "inclusion_criteria", "exclusion_criteria", "prompt_templates", "quality_assessment"],
     "protocol": {
         "description": "Systematic review of an example topic.",
         "objective": "Map the approaches reported for the example topic.",
@@ -158,6 +176,21 @@ An item with the same `type`, `name` and `template` as an existing one is skippe
     ],
     "prompt_templates": [
         { "name": "Title and abstract screening", "type": "initial", "template": "Assess whether the study meets the criteria..." }
-    ]
+    ],
+    "quality_assessment": {
+        "enabled": true,
+        "questions": [
+            {
+                "custom_id": "QA1",
+                "dimension": "Rigor",
+                "question": "Are the aims of the research clearly stated?",
+                "options": [
+                    { "score": 1, "description": "Aims stated explicitly" },
+                    { "score": 0.5, "description": "Aims implied" },
+                    { "score": 0, "description": "Aims not stated" }
+                ]
+            }
+        ]
+    }
 }
 ```

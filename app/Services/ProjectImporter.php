@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\ExclusionCriteria;
 use App\Models\InclusionCriteria;
 use App\Models\Project;
+use App\Models\QualityQuestion;
 use App\Models\ResearchQuestion;
 use App\Models\SearchString;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +49,7 @@ class ProjectImporter
                     'exclusion_criteria' => $this->numbered($project, $payload, ExclusionCriteria::class,
                         'exclusionCriterias', 'exclusion_criteria'),
                     'prompt_templates' => $this->templates($project, $payload, $userId),
+                    'quality_assessment' => $this->qualityAssessment($project, $payload),
                     default => null,
                 };
             }
@@ -175,13 +177,67 @@ class ProjectImporter
             $template = $this->text($item['template'] ?? '');
             $type = $item['type'] ?? null;
             $key = $this->key($type, $name, $template);
-            if ($name === '' || $template === '' || !in_array($type, ['initial', 'final', 'extraction'], true)
+            if ($name === '' || $template === '' || !in_array($type, ['initial', 'final', 'extraction', 'quality'], true)
                 || in_array($key, $existing, true)) {
                 $skipped++;
                 continue;
             }
             $project->templates()->create(['user_id' => $userId, 'name' => $name, 'type' => $type, 'template' => $template]);
             $existing[] = $key;
+            $imported++;
+        }
+
+        return compact('imported', 'skipped');
+    }
+
+    /**
+     * Quality assessment: turns the phase on when the file has it on (never off), and adds the
+     * questions with their scores, skipping questions whose text the project already has.
+     */
+    private function qualityAssessment(Project $project, array $payload): array
+    {
+        if (!empty($payload['enabled']) && !$project->quality_assessment) {
+            $project->quality_assessment = true;
+            $project->save();
+        }
+
+        $existing = $project->qualityQuestions()->get(['custom_id', 'question']);
+        $texts = $existing->map(fn ($q) => $this->key($q->question))->all();
+        $ids = $existing->pluck('custom_id')->filter()->map(fn ($id) => mb_strtolower($id))->all();
+        $imported = $skipped = 0;
+
+        foreach (is_array($payload['questions'] ?? null) ? $payload['questions'] : [] as $item) {
+            $item = is_array($item) ? $item : [];
+            $question = $this->text($item['question'] ?? '');
+            $options = [];
+            foreach (is_array($item['options'] ?? null) ? $item['options'] : [] as $option) {
+                $score = is_array($option) ? str_replace(',', '.', $this->text($option['score'] ?? '')) : '';
+                if (!is_numeric($score) || abs((float) $score) > 999999) {
+                    continue;
+                }
+                $score = round((float) $score, 2);
+                if (!array_key_exists((string) $score, $options) && count($options) < 20) {
+                    $description = mb_substr($this->text($option['description'] ?? ''), 0, 5000);
+                    $options[(string) $score] = ['score' => $score, 'description' => $description !== '' ? $description : null];
+                }
+            }
+            if ($question === '' || !$options || in_array($this->key($question), $texts, true)) {
+                $skipped++;
+                continue;
+            }
+            $customId = mb_substr($this->text($item['custom_id'] ?? ''), 0, 30);
+            if ($customId === '' || in_array(mb_strtolower($customId), $ids, true)) {
+                $customId = QualityQuestion::generateNextCustomId($project->id);
+            }
+            $dimension = mb_substr($this->text($item['dimension'] ?? ''), 0, 255);
+            $created = $project->qualityQuestions()->create([
+                'custom_id' => $customId,
+                'dimension' => $dimension !== '' ? $dimension : null,
+                'question' => $question,
+            ]);
+            $created->options()->createMany(array_values($options));
+            $texts[] = $this->key($question);
+            $ids[] = mb_strtolower($customId);
             $imported++;
         }
 

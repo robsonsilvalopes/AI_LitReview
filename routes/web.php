@@ -267,4 +267,19 @@ Route::middleware('auth')->group(function () {
     Route::delete('/projects/{project}/extractions/{extraction}', [\App\Http\Controllers\ExtractionController::class, 'destroy'])
         ->scopeBindings()
         ->name('extractions.destroy');
+
+    // Quality assessment (only for projects that enable it)
+    Route::get('/projects/{project}/quality', [\App\Http\Controllers\QualityAssessmentController::class, 'page'])->name('projects.quality');
+    Route::get('/projects/{project}/quality-questions', [\App\Http\Controllers\QualityQuestionController::class, 'index'])->name('quality-questions.index');
+    Route::post('/projects/{project}/quality-questions', [\App\Http\Controllers\QualityQuestionController::class, 'store'])->name('quality-questions.store');
+    Route::put('/projects/{project}/quality-questions/{qualityQuestion}', [\App\Http\Controllers\QualityQuestionController::class, 'update'])->scopeBindings()->name('quality-questions.update');
+    Route::delete('/projects/{project}/quality-questions/{qualityQuestion}', [\App\Http\Controllers\QualityQuestionController::class, 'destroy'])->scopeBindings()->name('quality-questions.destroy');
+    Route::get('/projects/{project}/quality-assessments', [\App\Http\Controllers\QualityAssessmentController::class, 'index'])->name('quality-assessments.index');
+    Route::get('/projects/{project}/quality-assessments/options', [\App\Http\Controllers\QualityAssessmentController::class, 'options'])->name('quality-assessments.options');
+    Route::post('/projects/{project}/quality-assessments', [\App\Http\Controllers\QualityAssessmentController::class, 'store'])->name('quality-assessments.store');
+    Route::get('/projects/{project}/quality-assessments/{qualityAssessment}', [\App\Http\Controllers\QualityAssessmentController::class, 'show'])->scopeBindings()->name('quality-assessments.show');
+    Route::post('/projects/{project}/quality-assessments/{qualityAssessment}/process', [\App\Http\Controllers\QualityAssessmentController::class, 'process'])->scopeBindings()->name('quality-assessments.process');
+    Route::post('/projects/{project}/quality-assessments/{qualityAssessment}/studies/{study}/scores', [\App\Http\Controllers\QualityAssessmentController::class, 'saveScores'])->name('quality-assessments.save-scores');
+    Route::get('/projects/{project}/quality-assessments/{qualityAssessment}/download', [\App\Http\Controllers\QualityAssessmentController::class, 'download'])->scopeBindings()->name('quality-assessments.download');
+    Route::delete('/projects/{project}/quality-assessments/{qualityAssessment}', [\App\Http\Controllers\QualityAssessmentController::class, 'destroy'])->scopeBindings()->name('quality-assessments.destroy');
 });

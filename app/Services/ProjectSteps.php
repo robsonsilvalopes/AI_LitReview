@@ -17,6 +17,7 @@ class ProjectSteps
         'projects.initial' => 'initial',
         'projects.final' => 'final',
         'projects.extraction' => 'extraction',
+        'projects.quality' => 'quality',
         'projects.report' => 'report',
         'projects.prisma' => 'prisma',
     ];
@@ -54,7 +55,8 @@ class ProjectSteps
         // Prompt templates: at least one per phase that uses them
         $byType = $project->templates()->selectRaw('type, COUNT(*) as total')->groupBy('type')->pluck('total', 'type');
         $templateCounts = [];
-        foreach (['initial', 'final', 'extraction'] as $type) {
+        $templateTypes = $project->quality_assessment ? ['initial', 'final', 'extraction', 'quality'] : ['initial', 'final', 'extraction'];
+        foreach ($templateTypes as $type) {
             $templateCounts[$type] = (int) ($byType[$type] ?? 0);
         }
 
@@ -83,7 +85,8 @@ class ProjectSteps
                 $this->step('inclusion', 'Inclusion criteria', 'ri-checkbox-circle-line', $ic > 0, $this->count($ic, 'criterion', 'criteria'), '#inclusion-criteria', true),
                 $this->step('exclusion', 'Exclusion criteria', 'ri-close-circle-line', $ec > 0, $this->count($ec, 'criterion', 'criteria'), '#exclusion-criteria', true),
                 $this->step('templates', 'Prompt templates', 'ri-file-text-line', !in_array(0, $templateCounts, true),
-                    'Initial ' . $templateCounts['initial'] . ' · Final ' . $templateCounts['final'] . ' · Extraction ' . $templateCounts['extraction'],
+                    'Initial ' . $templateCounts['initial'] . ' · Final ' . $templateCounts['final'] . ' · Extraction ' . $templateCounts['extraction']
+                        . (isset($templateCounts['quality']) ? ' · Quality ' . $templateCounts['quality'] : ''),
                     '#prompt-templates', true),
             ]],
             ['title' => 'Conducting', 'steps' => [
@@ -100,6 +103,14 @@ class ProjectSteps
                     $phase($s['final_selection'], 'studies'), route('projects.final', $project), false),
                 $this->step('extraction', 'Data extraction', 'ri-table-line', $s['extraction']['count'] > 0,
                     $this->count($s['extraction']['count'], 'extraction run', 'extraction runs'), route('projects.extraction', $project), false),
+                ...($project->quality_assessment ? [
+                    $this->step('quality', 'Quality assessment', 'ri-award-line',
+                        $s['quality']['total'] > 0 && $s['quality']['assessed'] >= $s['quality']['total'],
+                        $s['quality']['count'] > 0
+                            ? $s['quality']['assessed'] . ' of ' . $s['quality']['total'] . ' studies assessed'
+                            : 'No assessment yet',
+                        route('projects.quality', $project), false),
+                ] : []),
             ]],
             ['title' => 'Reporting', 'steps' => [
                 $this->step('report', 'Report', 'ri-file-chart-line',

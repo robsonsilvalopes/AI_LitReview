@@ -608,5 +608,7 @@ use Illuminate\Support\Str;
         <p class="text-muted">No extractions defined.</p>
         @endif
     </div>
+
+    @include('content.projects.partials.report-quality')
 </div>
 @endsection

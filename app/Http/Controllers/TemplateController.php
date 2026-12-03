@@ -48,7 +48,7 @@ class TemplateController extends Controller
         $start = (int) $request->get('start', 0);
         $length = (int) $request->get('length', 15);
         $searchValue = is_array($request->get('search')) ? ($request->get('search')['value'] ?? '') : (string) $request->get('search', '');
-        $type = in_array($request->get('type'), ['initial', 'final', 'extraction'], true) ? $request->get('type') : 'initial';
+        $type = in_array($request->get('type'), ['initial', 'final', 'extraction', 'quality'], true) ? $request->get('type') : 'initial';
 
         $base = $project->templates()->where('type', $type);
         $query = (clone $base)->when($searchValue !== '', fn ($q) => $q->where(fn ($w) => $w
@@ -81,7 +81,7 @@ class TemplateController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'template' => 'required|string',
-            'type' => 'required|in:initial,final,extraction',
+            'type' => 'required|in:initial,final,extraction,quality',
         ]);
         $template = $project->templates()->create($validated + ['user_id' => Auth::id()]);
 
@@ -97,7 +97,7 @@ class TemplateController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'template' => 'required|string',
-            'type' => 'required|in:initial,final,extraction',
+            'type' => 'required|in:initial,final,extraction,quality',
         ]);
         $template->update($validated);
 
@@ -125,7 +125,7 @@ class TemplateController extends Controller
             return $this->forbidden();
         }
 
-        $type = in_array($request->get('type'), ['initial', 'final', 'extraction'], true) ? $request->get('type') : 'initial';
+        $type = in_array($request->get('type'), ['initial', 'final', 'extraction', 'quality'], true) ? $request->get('type') : 'initial';
         $ownProjects = Project::where('user_id', Auth::id())->pluck('name', 'id');
 
         $templates = Template::with('project:id,name')
