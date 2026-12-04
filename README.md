@@ -254,6 +254,15 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
+The local LLM server (**Ollama**) is optional; its image (several GB) is only downloaded and started when you ask for it:
+
+```bash
+docker compose --profile ollama up -d --build       # with an NVIDIA GPU (needs nvidia-container-toolkit)
+docker compose --profile ollama-cpu up -d --build   # without a GPU (slower)
+```
+
+To always start it, set `COMPOSE_PROFILES=ollama` (or `ollama-cpu`) in `.env`. Either way it answers at `http://ollama:11434/` (the Ollama URL to set in **Settings**) and keeps its models in the `ollama_data` volume. Download a model with `docker compose exec ollama ollama pull <model>` (use `ollama-cpu` as the service name in CPU mode).
+
 4. Install dependencies and prepare the application (first time):
 
 ```bash
@@ -268,7 +277,7 @@ docker compose exec app php artisan migrate
 
 6. Register at `/register` or sign in at `/login`.
 
-Local stack: `app` (PHP-FPM), `nginx`, `db` (MySQL), `queue` (one worker), and optional `ollama` (`http://ollama:11434` on the Docker network).
+Local stack: `app` (PHP-FPM), `nginx`, `db` (MySQL), `queue` (one worker), and optional `ollama` / `ollama-cpu` (Compose profiles, `http://ollama:11434` on the Docker network).
 
 ## Manual installation
 

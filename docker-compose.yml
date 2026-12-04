@@ -22,9 +22,15 @@ services:
         depends_on:
             - db
 
-    ollama:
+    # Ollama (local LLMs) is optional: its image is only pulled and started with a profile.
+    #   docker compose --profile ollama up -d       -> NVIDIA GPU (needs nvidia-container-toolkit)
+    #   docker compose --profile ollama-cpu up -d   -> CPU only
+    # Or set COMPOSE_PROFILES=ollama (or ollama-cpu) in .env to always start it.
+    # Both answer at http://ollama:11434 on the Docker network and share the models volume.
+    ollama: &ollama
         image: ollama/ollama:latest
         container_name: ailitreview_ollama
+        profiles: ["ollama"]
         restart: unless-stopped
         volumes:
             - ollama_data:/root/.ollama
@@ -40,7 +46,15 @@ services:
                           count: all
                           capabilities: [gpu]
         networks:
-            - ailitreview-network
+            ailitreview-network:
+                aliases:
+                    - ollama
+
+    ollama-cpu:
+        <<: *ollama
+        container_name: ailitreview_ollama_cpu
+        profiles: ["ollama-cpu"]
+        deploy: {}
 
     queue:
         build:
