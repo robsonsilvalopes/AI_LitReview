@@ -196,6 +196,7 @@ class PrismaChecklist
             $describe($project->initialScreenings, 'Title and abstract screening'),
             $describe($project->finalScreenings, 'Full-text screening')
         );
+        $selection = array_merge($selection, $this->calibrationLines($project));
         if ($selection) {
             $s['8'] = implode("\n", $selection);
         }
@@ -291,5 +292,61 @@ class PrismaChecklist
         }
 
         return $clean;
+    }
+
+    /**
+     * Item 8: how the sample calibration of the initial selection decided which AI screening
+     * configuration screened the rest of the studies, and the human review of the doubtful cases.
+     *
+     * @return string[]
+     */
+    private function calibrationLines(Project $project): array
+    {
+        $r = app(SampleCalibration::class)->report($project);
+        if (!$r) {
+            return [];
+        }
+        $f = fn ($v) => SampleCalibration::fmt($v);
+        $t = $r['settings'];
+        $lines = [
+            'Sample calibration of the AI screening (title and abstract): a random sample of ' . $r['sample_size'] . ' of ' . $r['eligible']
+                . ' records (' . round($r['fraction'] * 100, 2) . '%, seed ' . $r['seed'] . ') was screened by people; the consolidated human decision was the reference ('
+                . $r['reference']['included'] . ' included, ' . $r['reference']['excluded'] . ' excluded).',
+            'An AI configuration could screen the remaining records only with recall >= ' . $f($t['recall']) . ' and Cohen\'s kappa >= ' . $f($t['kappa'])
+                . ' against the reference, with at least ' . $t['min_included'] . ' included records in the sample; within ' . $f($t['margin'])
+                . ' of a threshold the release needed explicit confirmation' . ($t['require_ci'] ? '; the lower bound of the 95% bootstrap interval also had to reach the thresholds' : '') . '.',
+        ];
+        if ($r['humans']['kappa'] !== null) {
+            $lines[] = 'Agreement between the two human screenings of the sample: kappa ' . $f($r['humans']['kappa']) . ' (' . $r['humans']['divergent'] . ' of '
+                . $r['humans']['compared'] . ' records diverged and were resolved in the study decision).';
+        }
+        $configs = $r['approval']['configs_tested'] ?? $r['configs'];
+        foreach ($configs as $c) {
+            if (!$c['metrics']) {
+                continue;
+            }
+            $lines[] = 'Configuration "' . $c['name'] . '" (' . ($c['model'] ?: 'model not recorded') . ($c['template'] ? ', template "' . $c['template'] . '"' : '')
+                . ', temperature ' . ($c['temperature'] ?? 'n/a') . '): recall ' . $f($c['metrics']['recall'])
+                . ' (95% CI ' . $f($c['ci']['recall']['low'] ?? null) . '-' . $f($c['ci']['recall']['high'] ?? null) . '), precision ' . $f($c['metrics']['precision'])
+                . ', kappa ' . $f($c['metrics']['kappa']) . ' (95% CI ' . $f($c['ci']['kappa']['low'] ?? null) . '-' . $f($c['ci']['kappa']['high'] ?? null) . ')'
+                . ', accuracy ' . $f($c['metrics']['accuracy']) . ($c['unparsed'] ? ', ' . $c['unparsed'] . ' responses not interpreted (counted as inclusions)' : '')
+                . ': ' . strtolower(SampleCalibration::SEALS[$c['seal']]) . '.';
+        }
+        if ($r['approval']) {
+            $a = $r['approval'];
+            $lines[] = 'Configuration "' . $a['screening_name'] . '" was released for the remaining records' . ($r['approved_by'] ? ' by ' . $r['approved_by'] : '')
+                . ($r['approved_at'] ? ' on ' . $r['approved_at'] : '') . (!empty($a['confirmed_borderline']) ? ' (borderline, confirmed explicitly)' : '')
+                . (($a['runs'] ?? 1) > 1 ? ', run ' . $a['runs'] . ' times' : '') . '.';
+        }
+        if ($r['consolidation']) {
+            $p = $r['paths'];
+            $lines[] = 'AI decisions on the remaining records: ' . $p['ai_included'] . ' included, ' . $p['ai_excluded'] . ' excluded with a firm exclusion '
+                . '(a criterion with an extreme score). Weak exclusions, responses not interpreted and disagreeing runs were sent to human review: '
+                . $p['reviewed'] . ' reviewed, ' . $p['review_pending'] . ' still pending. ' . $p['human'] . ' records were decided by people'
+                . ($p['na_bulk'] ? '; ' . $p['na_bulk'] . ' were included with "include all N/A"' : '') . '.';
+        }
+        $lines[] = 'Calibration workflow and default thresholds based on: ' . SampleCalibration::REFERENCE;
+
+        return $lines;
     }
 }

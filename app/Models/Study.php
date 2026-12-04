@@ -33,6 +33,7 @@ class Study extends Model
         'registration_method',
         'status_duplicados_exclusao',
         'status_selecao_inicial',
+        'origem_selecao_inicial',
         'status_selecao_final',
         'status_extracao',
         'pdf_path',
@@ -56,6 +57,10 @@ class Study extends Model
             if ($study->isDirty('pdf_path') && !$study->isDirty('md_path')) {
                 $study->md_path = null;
             }
+            // A person changed the initial selection decision (the calibration sets the origin itself)
+            if ($study->isDirty('status_selecao_inicial') && !$study->isDirty('origem_selecao_inicial')) {
+                $study->origem_selecao_inicial = self::humanOrigin($study->getOriginal('origem_selecao_inicial'), $study->status_selecao_inicial);
+            }
         });
 
         static::created(function (Study $study) {
@@ -77,6 +82,19 @@ class Study extends Model
         static::deleted(function (Study $study) {
             self::deleteMarkdownFile($study->md_path);
         });
+    }
+
+    /**
+     * Origin of an initial selection decision a person gives: deciding a case the AI decided or
+     * flagged makes it "reviewed"; clearing the decision of a flagged case keeps it flagged.
+     */
+    public static function humanOrigin(?string $previous, $status): ?string
+    {
+        if ($status === null) {
+            return $previous === 'review' ? 'review' : null;
+        }
+
+        return in_array($previous, ['ai', 'review', 'reviewed'], true) ? 'reviewed' : 'human';
     }
 
     private static function deleteMarkdownFile(?string $path): void

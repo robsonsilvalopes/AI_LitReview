@@ -60,6 +60,7 @@ class InitialScreeningController extends Controller
                     'ai_model_id' => $initialScreening->ai_model_id,
                     'template_id' => $initialScreening->template_id,
                     'temperature' => $initialScreening->temperature,
+                    'scope' => $initialScreening->scope,
                     'responsavel_id' => $initialScreening->responsavel_id,
                     'data' => $initialScreening->data->format('Y-m-d'),
                 ]
@@ -69,9 +70,8 @@ class InitialScreeningController extends Controller
         // Otherwise, return the view
         $initialScreening->load(['aiModel', 'responsavel', 'project']);
         
-        // Load studies with status_duplicados_exclusao = 1 for all types
-        $studies = $project->studies()
-            ->where('status_duplicados_exclusao', 1)
+        // Studies the screening covers: all kept after duplicates, or the calibration sample or rest
+        $studies = $initialScreening->scopedStudies()
             ->orderBy('custom_id', 'asc')
             ->get()
             ->map(function($study) use ($initialScreening) {
@@ -165,21 +165,13 @@ class InitialScreeningController extends Controller
                 });
 
             $data = $screenings->map(function ($screening) use ($project, $pendingJobsByScreening) {
-                // Calculate progress: studies classified (included or excluded) / total studies
-                // Only count studies with status_duplicados_exclusao = 1 (available for screening)
-                $totalStudies = $project->studies()
-                    ->where('status_duplicados_exclusao', 1)
-                    ->count();
-                
-                // Get study IDs that are available for screening
-                $availableStudyIds = $project->studies()
-                    ->where('status_duplicados_exclusao', 1)
-                    ->pluck('id')
-                    ->toArray();
-                
+                // Calculate progress: studies classified (included or excluded) / studies the screening
+                // covers (kept after duplicates; only the calibration sample or rest when scoped)
+                $totalStudies = $screening->scopedStudies()->count();
+
                 $classifiedStudies = DB::table('initial_screening_study')
                     ->where('initial_screening_id', $screening->id)
-                    ->whereIn('study_id', $availableStudyIds)
+                    ->whereIn('study_id', $screening->scopedStudies()->select('id'))
                     ->whereNotNull('status')
                     ->count();
                 
@@ -205,6 +197,7 @@ class InitialScreeningController extends Controller
                     'template_id' => $screening->template_id,
                     'temperature' => $screening->temperature,
                     'template' => $screening->template ? $screening->template->name : '-',
+                    'scope' => $screening->scope,
                     'responsavel' => $screening->responsavel->name,
                     'responsavel_id' => $screening->responsavel_id,
                     'data' => $screening->data->format('Y-m-d'),
@@ -247,7 +240,21 @@ class InitialScreeningController extends Controller
             'temperature' => 'nullable|numeric|min:0|max:2',
             'responsavel_id' => 'required|exists:users,id',
             'data' => 'required|date',
+            'scope' => 'nullable|in:all,sample',
         ]);
+
+        // A screening of the calibration sample (the rest is only created by applying an approved configuration)
+        $validated['scope'] = $validated['scope'] ?? 'all';
+        if ($validated['scope'] === 'sample') {
+            $calibration = $project->sample_calibration ? $project->initialCalibration()->first() : null;
+            if (!$calibration) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Draw the calibration sample before creating a screening of the sample.'
+                ], 422);
+            }
+            $validated['initial_calibration_id'] = $calibration->id;
+        }
 
         // Validate AI model is required if tipo is AI
         if (in_array($validated['tipo'], ['AI OpenRouter', 'AI Local']) && empty($validated['ai_model_id'])) {

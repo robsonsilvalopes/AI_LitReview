@@ -205,6 +205,15 @@ Route::middleware('auth')->group(function () {
     Route::match(['put', 'patch'], '/projects/{project}/studies/{study}', [\App\Http\Controllers\StudyController::class, 'update'])->name('studies.update');
     Route::delete('/projects/{project}/studies/{study}', [\App\Http\Controllers\StudyController::class, 'destroy'])->name('studies.destroy');
 
+    // Sample calibration of the initial selection
+    Route::get('/projects/{project}/initial-calibration', [\App\Http\Controllers\InitialCalibrationController::class, 'show'])->name('initial-calibration.show');
+    Route::post('/projects/{project}/initial-calibration/draw', [\App\Http\Controllers\InitialCalibrationController::class, 'draw'])->name('initial-calibration.draw');
+    Route::post('/projects/{project}/initial-calibration/enlarge', [\App\Http\Controllers\InitialCalibrationController::class, 'enlarge'])->name('initial-calibration.enlarge');
+    Route::post('/projects/{project}/initial-calibration/settings', [\App\Http\Controllers\InitialCalibrationController::class, 'settings'])->name('initial-calibration.settings');
+    Route::post('/projects/{project}/initial-calibration/apply', [\App\Http\Controllers\InitialCalibrationController::class, 'apply'])->name('initial-calibration.apply');
+    Route::post('/projects/{project}/initial-calibration/consolidate', [\App\Http\Controllers\InitialCalibrationController::class, 'consolidate'])->name('initial-calibration.consolidate');
+    Route::delete('/projects/{project}/initial-calibration', [\App\Http\Controllers\InitialCalibrationController::class, 'destroy'])->name('initial-calibration.destroy');
+
     // Initial Screenings (nested under projects)
     // IMPORTANT: More specific routes must come BEFORE routes with parameters
     Route::get('/projects/{project}/initial-screenings/available-models', [\App\Http\Controllers\InitialScreeningController::class, 'getAvailableModels'])->name('initial-screenings.available-models');

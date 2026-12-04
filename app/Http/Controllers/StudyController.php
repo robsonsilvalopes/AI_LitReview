@@ -245,6 +245,34 @@ class StudyController extends Controller
             }
         }
 
+        // A screening limited to the calibration sample or rest lists only those studies
+        $scopeScreeningId = (int) $request->get('screening_id');
+        if ($scopeScreeningId > 0 && $request->get('criteria_type') !== 'final') {
+            $scopeScreening = \App\Models\InitialScreening::where('project_id', $project->id)->find($scopeScreeningId);
+            if ($scopeScreening && $scopeScreening->scope !== 'all') {
+                \App\Models\InitialScreening::applyScope($query, $scopeScreening->scope, $scopeScreening->initial_calibration_id);
+            }
+        }
+
+        // Sample calibration of the initial selection: sample, divergences between the two human
+        // screenings of the sample, rest, and cases flagged by the AI for human review
+        $calibrationFlags = null;
+        if ($request->get('criteria_type') === 'initial' && !$scopeScreeningId) {
+            $calibrationModel = $project->initialCalibration()->first();
+            if ($calibrationModel) {
+                $calibrationFlags = app(\App\Services\SampleCalibration::class)->studyFlags($calibrationModel);
+            }
+            $calibrationFilter = $request->get('calibration_filter');
+            if ($calibrationFilter === 'review') {
+                $query->where('origem_selecao_inicial', 'review')->whereNull('status_selecao_inicial');
+            } elseif ($calibrationFilter === 'ai') {
+                $query->where('origem_selecao_inicial', 'ai');
+            } elseif (in_array($calibrationFilter, ['sample', 'divergent', 'rest'], true)) {
+                $ids = array_keys($calibrationFlags[$calibrationFilter === 'rest' ? 'sample' : $calibrationFilter] ?? []);
+                $calibrationFilter === 'rest' ? $query->whereNotIn('studies.id', $ids) : $query->whereIn('studies.id', $ids ?: [0]);
+            }
+        }
+
         // Get total count (respecting the duplicates filter)
         $baseQuery = $project->studies();
         if ($request->has('filter_duplicates_included') && $request->filter_duplicates_included) {
@@ -480,6 +508,11 @@ class StudyController extends Controller
                 'status_selecao_final' => $finalStatusValue, // Use status from pivot if screening_id provided
                 'status_extracao' => $study->status_extracao,
                 'comentario_selecao_inicial' => $study->comentario_selecao_inicial,
+                'origem_selecao_inicial' => $study->origem_selecao_inicial,
+                'calibration' => $calibrationFlags ? [
+                    'in_sample' => isset($calibrationFlags['sample'][$study->id]),
+                    'divergent' => isset($calibrationFlags['divergent'][$study->id]),
+                ] : null,
                 'comentario_selecao_final' => $study->comentario_selecao_final,
                 'extracted' => $extractedMatch ? isset($extractedStudyIds[$study->id]) : null,
                 'pdf_path' => $study->pdf_path,
@@ -2002,13 +2035,25 @@ class StudyController extends Controller
             ], 403);
         }
 
+        // Cases the sample calibration flagged for human review are included too: warn first
+        $pendingReview = app(\App\Services\SampleCalibration::class)->pendingReviewCount($project);
+        if ($pendingReview > 0 && !$request->boolean('confirm_flagged')) {
+            return response()->json([
+                'success' => false,
+                'needs_confirmation' => true,
+                'pending_review' => $pendingReview,
+                'message' => "{$pendingReview} N/A studies were flagged by the sample calibration for human review and were not reviewed yet. "
+                    . 'Send confirm_flagged=1 to include them anyway.',
+            ], 409);
+        }
+
         try {
             // Update all studies with null status_selecao_inicial to included (true)
             // Only for studies that were included in duplicates phase
             $updatedCount = Study::where('project_id', $project->id)
                 ->where('status_duplicados_exclusao', true)
                 ->whereNull('status_selecao_inicial')
-                ->update(['status_selecao_inicial' => true]);
+                ->update(['status_selecao_inicial' => true, 'origem_selecao_inicial' => 'na_bulk']);
 
             return response()->json([
                 'success' => true,
@@ -2042,7 +2087,7 @@ class StudyController extends Controller
             ->where('status_duplicados_exclusao', true)
             ->where('status_selecao_inicial', true)
             ->orderBy('custom_id', 'asc')
-            ->get(['custom_id', 'name', 'doi', 'abstract', 'link']);
+            ->get(['custom_id', 'name', 'doi', 'abstract', 'link', 'status_selecao_inicial', 'origem_selecao_inicial']);
 
         // Create spreadsheet
         $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
@@ -2050,7 +2095,7 @@ class StudyController extends Controller
         $sheet->setTitle('Initial Selection');
 
         // Set headers
-        $headers = ['ID', 'Title', 'DOI', 'Abstract', 'Link'];
+        $headers = ['ID', 'Title', 'DOI', 'Abstract', 'Link', 'Decision source'];
         $sheet->fromArray($headers, null, 'A1');
 
         // Style headers
@@ -2059,7 +2104,7 @@ class StudyController extends Controller
             'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => '70AD47']],
             'alignment' => ['horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER],
         ];
-        $sheet->getStyle('A1:E1')->applyFromArray($headerStyle);
+        $sheet->getStyle('A1:F1')->applyFromArray($headerStyle);
 
         // Add data
         $row = 2;
@@ -2069,11 +2114,12 @@ class StudyController extends Controller
             $sheet->setCellValue('C' . $row, $study->doi ?? 'N/A');
             $sheet->setCellValue('D' . $row, $study->abstract ?? 'N/A');
             $sheet->setCellValue('E' . $row, $study->link ?? 'N/A');
+            $sheet->setCellValue('F' . $row, \App\Services\SampleCalibration::originLabel($study->origem_selecao_inicial, $study->status_selecao_inicial));
             $row++;
         }
 
         // Auto-size columns
-        foreach (range('A', 'E') as $col) {
+        foreach (range('A', 'F') as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 

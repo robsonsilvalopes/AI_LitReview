@@ -97,7 +97,9 @@ class ProjectSteps
                     route('projects.duplicates', $project), false),
                 $this->step('initial', 'Initial selection', 'ri-filter-line',
                     $s['initial_selection']['total'] > 0 && $s['initial_selection']['null'] === 0,
-                    $phase($s['initial_selection'], 'studies'), route('projects.initial', $project), false),
+                    $phase($s['initial_selection'], 'studies')
+                        . ($project->sample_calibration ? ' · ' . app(SampleCalibration::class)->summary($project) : ''),
+                    route('projects.initial', $project), false),
                 $this->step('final', 'Final selection', 'ri-filter-2-line',
                     $s['final_selection']['total'] > 0 && $s['final_selection']['null'] === 0,
                     $phase($s['final_selection'], 'studies'), route('projects.final', $project), false),

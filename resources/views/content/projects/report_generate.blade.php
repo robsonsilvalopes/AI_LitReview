@@ -415,6 +415,8 @@ use Illuminate\Support\Str;
         @endif
     </div>
 
+    @include('content.projects.partials.report-calibration')
+
     <!-- Final Selection -->
     <div class="report-section">
         <h3>List of Studies (Final Selection)</h3>

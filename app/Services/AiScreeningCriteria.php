@@ -22,6 +22,10 @@ class AiScreeningCriteria
 {
     public const MIN_SCORE = 6;
 
+    /** Extreme scores that make an AI exclusion firm (sample calibration consolidation). */
+    public const EXTREME_EXCLUSION_SCORE = 7;
+    public const EXTREME_INCLUSION_SCORE = 1;
+
     /** @var array<int, array{inclusion: array<string,int>, exclusion: array<string,int>}> */
     private array $criteriaMapCache = [];
 
@@ -129,6 +133,26 @@ class AiScreeningCriteria
         });
 
         return count($criteriaIds);
+    }
+
+    /**
+     * Whether an AI exclusion is firm: at least one criterion with an extreme score on the 1-7
+     * Likert scale (an exclusion criterion scored 7 or an inclusion criterion scored 1). Responses
+     * without criteria scores are never firm, so they go to human review.
+     */
+    public function isFirmExclusion(int $projectId, ?string $outputAi): bool
+    {
+        $map = $this->criteriaMap($projectId);
+        foreach (self::parseCriteria($outputAi) as $entry) {
+            if (isset($map['exclusion'][$entry['id']]) && $entry['score'] >= self::EXTREME_EXCLUSION_SCORE) {
+                return true;
+            }
+            if (isset($map['inclusion'][$entry['id']]) && $entry['score'] <= self::EXTREME_INCLUSION_SCORE) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

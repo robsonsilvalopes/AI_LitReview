@@ -109,6 +109,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     // Filter type for initial selection criteria
                     d.criteria_type = 'initial';
                     d.initial_status = jQuery('#initialStatusFilter').val() || '';
+                    d.calibration_filter = jQuery('#calibrationFilter').val() || '';
                     console.log('Sending DataTables request:', d);
                     return d;
                 },
@@ -146,7 +147,14 @@ document.addEventListener('DOMContentLoaded', function() {
                 {
                     targets: 0,
                     render: function(data, type, row) {
-                        return '<div class="d-flex align-items-center"><span>' + (data || 'N/A') + '</span></div>';
+                        let flags = '';
+                        if (row.calibration && row.calibration.in_sample) {
+                            flags += '<span class="badge bg-label-info ms-1" title="In the calibration sample">Sample</span>';
+                        }
+                        if (row.calibration && row.calibration.divergent) {
+                            flags += '<i class="icon-base ri ri-error-warning-line text-warning ms-1" title="The two human screenings of the sample diverge on this study"></i>';
+                        }
+                        return '<div class="d-flex align-items-center flex-wrap"><span>' + (data || 'N/A') + '</span>' + flags + '</div>';
                     }
                 },
                 {
@@ -193,9 +201,14 @@ document.addEventListener('DOMContentLoaded', function() {
                 {
                     targets: 4,
                     render: function(data, type, row) {
-                        if (data === true) return '<span class="badge rounded-pill bg-success">Included</span>';
-                        if (data === false) return '<span class="badge rounded-pill bg-danger">Excluded</span>';
-                        return '<span class="badge rounded-pill bg-secondary">N/A</span>';
+                        const origin = row.origem_selecao_inicial;
+                        let source = '';
+                        if (origin === 'ai') source = ' <span class="badge bg-label-primary" title="Decided by the AI after the sample calibration">AI</span>';
+                        else if (origin === 'review' && data === null) source = ' <span class="badge bg-label-warning" title="Flagged by the sample calibration for human review">To review</span>';
+                        else if (origin === 'reviewed') source = ' <span class="badge bg-label-success" title="A person reviewed the AI decision">Reviewed</span>';
+                        if (data === true) return '<span class="badge rounded-pill bg-success">Included</span>' + source;
+                        if (data === false) return '<span class="badge rounded-pill bg-danger">Excluded</span>' + source;
+                        return '<span class="badge rounded-pill bg-secondary">N/A</span>' + source;
                     }
                 },
                 {
@@ -289,7 +302,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         };
 
-        jQuery('#initialStatusFilter').on('change', function() {
+        jQuery('#initialStatusFilter, #calibrationFilter').on('change', function() {
             window.studiesTable.ajax.reload();
         });
 
@@ -398,7 +411,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             
             // Fetch ALL studies from server with same sort order and criteria as DataTable
-            fetch('/projects/' + projectId + '/studies?length=10000&per_page=10000&sort_by=' + sortColumn + '&sort_dir=' + sortDir + '&filter_duplicates_included=true&criteria_type=initial&initial_status=' + encodeURIComponent(jQuery('#initialStatusFilter').val() || ''), {
+            fetch('/projects/' + projectId + '/studies?length=10000&per_page=10000&sort_by=' + sortColumn + '&sort_dir=' + sortDir + '&filter_duplicates_included=true&criteria_type=initial&initial_status=' + encodeURIComponent(jQuery('#initialStatusFilter').val() || '') + '&calibration_filter=' + encodeURIComponent(jQuery('#calibrationFilter').val() || ''), {
                 method: 'GET',
                 headers: {
                     'Accept': 'application/json',
@@ -1371,7 +1384,10 @@ function initInitialScreeningsTable() {
                         color = 'text-warning';
                         title = 'Finished without response for all studies (' + classified + '/' + total + ')';
                     }
-                    return '<i class="icon-base ri ' + icon + ' ' + color + ' me-2" title="' + title + '"></i>' + name;
+                    const scopeBadge = row.scope === 'sample'
+                        ? ' <span class="badge bg-label-info ms-1" title="Limited to the calibration sample">Sample</span>'
+                        : (row.scope === 'rest' ? ' <span class="badge bg-label-warning ms-1" title="Limited to the studies out of the calibration sample">Rest</span>' : '');
+                    return '<i class="icon-base ri ' + icon + ' ' + color + ' me-2" title="' + title + '"></i>' + name + scopeBadge;
                 }
             },
             {
@@ -1659,6 +1675,12 @@ function openEditInitialScreeningModal(screeningId) {
             
             tipoField.value = screening.tipo;
             tipoField.disabled = true;
+
+            const scopeField = document.getElementById('screening_scope');
+            if (scopeField) {
+                scopeField.value = screening.scope || 'all';
+                scopeField.disabled = true;
+            }
             
             // Load and show AI model if applicable
             if (screening.tipo !== 'Human') {
@@ -1767,6 +1789,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     temperature: document.getElementById('screening_temperature').value || null,
                     responsavel_id: document.getElementById('screening_responsavel_id').value,
                     data: document.getElementById('screening_data').value,
+                    scope: document.getElementById('screening_scope') ? document.getElementById('screening_scope').value : 'all',
                 };
             }
 
@@ -1794,6 +1817,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     document.getElementById('screening_ai_model_container').style.display = 'none';
                     if (initialScreeningsTable) {
                         initialScreeningsTable.ajax.reload();
+                    }
+                    if (typeof window.refreshCalibrationCard === 'function') {
+                        window.refreshCalibrationCard();
                     }
                     if (typeof showToast === 'function') {
                         showToast('success', data.message || 'Screening saved successfully');
@@ -1836,6 +1862,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     if (initialScreeningsTable) {
                         initialScreeningsTable.ajax.reload();
                     }
+                    if (typeof window.refreshCalibrationCard === 'function') {
+                        window.refreshCalibrationCard();
+                    }
                     if (typeof showToast === 'function') {
                         showToast('success', data.message || 'Screening deleted successfully');
                     }
@@ -1865,6 +1894,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
                 document.getElementById('screening_responsavel_id').disabled = false;
                 document.getElementById('screening_data').disabled = false;
+                const scopeReset = document.getElementById('screening_scope');
+                if (scopeReset) {
+                    scopeReset.disabled = false;
+                }
                 
                 document.getElementById('initialScreeningForm').reset();
                 document.getElementById('initialScreeningError').style.display = 'none';
@@ -1911,6 +1944,9 @@ document.addEventListener('DOMContentLoaded', function() {
 @endsection
 
 @section('content')
+@if($project->sample_calibration)
+    @include('content.projects.partials.initial-calibration-card')
+@endif
 <!-- Initial Screenings Section -->
 <div class="row mb-4">
     <div class="col-12">
@@ -1984,6 +2020,17 @@ document.addEventListener('DOMContentLoaded', function() {
                             <option value="exclude">Excluded</option>
                             <option value="na">N/A</option>
                         </select>
+                        @if($project->sample_calibration)
+                        <label for="calibrationFilter" class="form-label mb-0 text-nowrap small">Calibration</label>
+                        <select id="calibrationFilter" class="form-select" style="width: auto;">
+                            <option value="">All</option>
+                            <option value="sample">Sample</option>
+                            <option value="divergent">Sample: human divergences</option>
+                            <option value="rest">Rest</option>
+                            <option value="ai">Decided by the AI</option>
+                            <option value="review">Flagged for review</option>
+                        </select>
+                        @endif
                         <div class="input-group">
                             <span class="input-group-text"><i class="icon-base ri ri-search-line"></i></span>
                             <input type="text" id="studiesSearch" class="form-control" placeholder="Search ..." />
@@ -2397,6 +2444,17 @@ document.addEventListener('DOMContentLoaded', function() {
                             <option value="AI Local">AI Local</option>
                         </select>
                     </div>
+                    @if($project->sample_calibration)
+                    <div class="mb-3">
+                        <label for="screening_scope" class="form-label">Studies</label>
+                        <select class="form-select" id="screening_scope">
+                            <option value="all">All studies kept after duplicates</option>
+                            <option value="sample">Calibration sample only</option>
+                            <option value="rest" disabled>Rest of the studies (created by applying an approved configuration)</option>
+                        </select>
+                        <small class="text-muted d-block mt-1">Screenings of the sample are compared in the Sample calibration card.</small>
+                    </div>
+                    @endif
                     <div class="mb-3" id="screening_ai_model_container" style="display: none;">
                         <label for="screening_ai_model_id" class="form-label">AI Model <span class="text-danger">*</span></label>
                         <select class="form-select" id="screening_ai_model_id" name="ai_model_id">

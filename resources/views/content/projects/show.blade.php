@@ -600,6 +600,13 @@
 </div>
 
 <!-- Create/Edit Project Modal -->
+<style>
+    /* Edit Project: 80% of the screen; the form scrolls inside, header and buttons stay visible */
+    #editProjectModal .modal-dialog { max-width: 80vw; width: 80vw; }
+    #editProjectModal .modal-content { height: 80vh; }
+    #editProjectModal #projectForm { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+    #editProjectModal #projectForm .modal-body { overflow-y: auto; }
+</style>
 <div class="modal fade" id="editProjectModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
@@ -650,6 +657,29 @@
                         <input class="form-check-input" type="checkbox" id="project_quality_assessment" @checked($project->quality_assessment)>
                         <label class="form-check-label" for="project_quality_assessment">Quality assessment phase</label>
                         <small class="text-muted d-block">Adds the quality assessment step (after data extraction). Turning it off hides the step; its questions and assessments are kept.</small>
+                    </div>
+                    <div class="form-check form-switch mt-2">
+                        <input class="form-check-input" type="checkbox" id="project_sample_calibration" @checked($project->sample_calibration)>
+                        <label class="form-check-label" for="project_sample_calibration">Sample calibration in the initial selection</label>
+                        <button type="button" class="btn btn-sm btn-icon btn-text-secondary rounded-pill ms-1 p-0" style="width:1.4rem;height:1.4rem;vertical-align:middle" data-bs-toggle="collapse" data-bs-target="#sampleCalibrationHelp" aria-expanded="false" aria-controls="sampleCalibrationHelp" title="What is this?">
+                            <i class="icon-base ri ri-question-line"></i>
+                        </button>
+                        <div class="collapse" id="sampleCalibrationHelp">
+                            <div class="alert alert-info small mt-2 mb-1">
+                                <p class="mb-2"><strong>Sample calibration</strong> checks whether an AI screening agrees with people before it screens most of the studies in the initial selection (title and abstract).</p>
+                                <ol class="mb-2 ps-3">
+                                    <li>A random sample of the studies (20% by default) is drawn, with a recorded seed so the draw can be repeated.</li>
+                                    <li>Two people screen the sample; their final decision on each study is the reference.</li>
+                                    <li>One or more AI configurations (model, template, temperature) screen the same sample.</li>
+                                    <li>Each configuration is compared with the people: it is approved with recall &ge; 0.90 and Cohen's kappa &ge; 0.80, and the sample needs at least 30 included studies.</li>
+                                    <li>Only an approved configuration screens the rest of the studies.</li>
+                                    <li>Consolidation records the AI's inclusions and firm exclusions; doubtful cases stay N/A for a person to review. Decisions people already gave are never changed.</li>
+                                </ol>
+                                <p class="mb-0">When on, a <em>Sample calibration</em> card appears on the Initial Selection page, where the thresholds can be changed. When off, screenings run over all studies as before.</p>
+                                <p class="mb-0 mt-2"><strong>Reference:</strong> Heller F, Ziegler A, Stoeger H. Systematically evaluating LLM-based title-abstract screening configurations: toward a workflow for systematic reviews. <em>Systematic Reviews</em>. 2026;15:314. <a href="https://doi.org/10.1186/s13643-026-03397-2" target="_blank" rel="noopener">doi:10.1186/s13643-026-03397-2</a></p>
+                            </div>
+                        </div>
+                        <small class="text-muted d-block">An AI screening only screens the rest of the studies after matching the human decisions on a random sample. Turning it off hides the calibration card; the sample, metrics and decisions are kept.</small>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -1372,12 +1402,14 @@ document.addEventListener('DOMContentLoaded', function() {
                     research_time_interval: formData.research_time_interval,
                     area: formData.area,
                     type_of_publication: formData.type_of_publication,
-                    quality_assessment: document.getElementById('project_quality_assessment').checked
+                    quality_assessment: document.getElementById('project_quality_assessment').checked,
+                    sample_calibration: document.getElementById('project_sample_calibration').checked
                 })
             })
             .then(response => response.json())
             .then(data => {
-                if (data.success && data.project.quality_assessment !== @json((bool) $project->quality_assessment)) {
+                if (data.success && (data.project.quality_assessment !== @json((bool) $project->quality_assessment)
+                    || data.project.sample_calibration !== @json((bool) $project->sample_calibration))) {
                     // The phase was turned on or off: the cards, templates and steps change
                     window.location.reload();
                     return;

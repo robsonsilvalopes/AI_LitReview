@@ -256,6 +256,29 @@ $container = ($container ?? 'container-xxl');
                         <label class="form-check-label" for="create_project_quality_assessment">Quality assessment phase</label>
                         <small class="text-muted d-block">Adds the quality assessment step (after data extraction). It can be changed later when editing the project.</small>
                     </div>
+                    <div class="form-check form-switch mt-2">
+                        <input class="form-check-input" type="checkbox" id="create_project_sample_calibration">
+                        <label class="form-check-label" for="create_project_sample_calibration">Sample calibration in the initial selection</label>
+                        <button type="button" class="btn btn-sm btn-icon btn-text-secondary rounded-pill ms-1 p-0" style="width:1.4rem;height:1.4rem;vertical-align:middle" data-bs-toggle="collapse" data-bs-target="#createSampleCalibrationHelp" aria-expanded="false" aria-controls="createSampleCalibrationHelp" title="What is this?">
+                            <i class="icon-base ri ri-question-line"></i>
+                        </button>
+                        <div class="collapse" id="createSampleCalibrationHelp">
+                            <div class="alert alert-info small mt-2 mb-1">
+                                <p class="mb-2"><strong>Sample calibration</strong> checks whether an AI screening agrees with people before it screens most of the studies in the initial selection (title and abstract).</p>
+                                <ol class="mb-2 ps-3">
+                                    <li>A random sample of the studies (20% by default) is drawn, with a recorded seed so the draw can be repeated.</li>
+                                    <li>Two people screen the sample; their final decision on each study is the reference.</li>
+                                    <li>One or more AI configurations (model, template, temperature) screen the same sample.</li>
+                                    <li>Each configuration is compared with the people: it is approved with recall &ge; 0.90 and Cohen's kappa &ge; 0.80, and the sample needs at least 30 included studies.</li>
+                                    <li>Only an approved configuration screens the rest of the studies.</li>
+                                    <li>Consolidation records the AI's inclusions and firm exclusions; doubtful cases stay N/A for a person to review. Decisions people already gave are never changed.</li>
+                                </ol>
+                                <p class="mb-0">When on, a <em>Sample calibration</em> card appears on the Initial Selection page, where the thresholds can be changed. When off, screenings run over all studies as before.</p>
+                                <p class="mb-0 mt-2"><strong>Reference:</strong> Heller F, Ziegler A, Stoeger H. Systematically evaluating LLM-based title-abstract screening configurations: toward a workflow for systematic reviews. <em>Systematic Reviews</em>. 2026;15:314. <a href="https://doi.org/10.1186/s13643-026-03397-2" target="_blank" rel="noopener">doi:10.1186/s13643-026-03397-2</a></p>
+                            </div>
+                        </div>
+                        <small class="text-muted d-block">An AI screening only screens the rest of the studies after matching the human decisions on a random sample (recall and kappa thresholds). It can be changed later when editing the project.</small>
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
@@ -645,6 +668,9 @@ window.showToast = function(message, type = 'success') {
                     if (data.quality_assessment && data.quality_assessment.enabled) {
                         document.getElementById('create_project_quality_assessment').checked = true;
                     }
+                    if (data.sample_calibration && data.sample_calibration.enabled) {
+                        document.getElementById('create_project_sample_calibration').checked = true;
+                    }
                     let found = 0;
                     importRows.forEach(function(row) {
                         const value = data[row.dataset.section];
@@ -696,6 +722,7 @@ window.showToast = function(message, type = 'success') {
                 ['name', 'description', 'objetivo', 'research_time_interval', 'area', 'type_of_publication']
                     .forEach(key => body.append(key, formData[key]));
                 body.append('quality_assessment', document.getElementById('create_project_quality_assessment').checked ? '1' : '0');
+                body.append('sample_calibration', document.getElementById('create_project_sample_calibration').checked ? '1' : '0');
                 if (importFile.files[0]) {
                     body.append('import_file', importFile.files[0]);
                     importRows.forEach(function(row) {

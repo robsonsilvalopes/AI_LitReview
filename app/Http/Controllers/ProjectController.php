@@ -80,6 +80,7 @@ class ProjectController extends Controller
         'exclusion_criteria' => 'Exclusion Criteria',
         'prompt_templates' => 'Prompt Templates',
         'quality_assessment' => 'Quality Assessment',
+        'sample_calibration' => 'Sample Calibration',
     ];
 
     /**
@@ -141,6 +142,10 @@ class ProjectController extends Controller
                         'question' => $q['question'],
                         'options' => array_map(fn ($o) => ['score' => $o['score'], 'description' => $o['description']], $q['options']),
                     ], QualityQuestionController::listFor($project)),
+                ],
+                'sample_calibration' => [
+                    'enabled' => (bool) $project->sample_calibration,
+                    'thresholds' => app(\App\Services\SampleCalibration::class)->settings($project),
                 ],
             };
         }
@@ -256,11 +261,13 @@ class ProjectController extends Controller
                 'area' => 'nullable|string|max:255',
                 'type_of_publication' => 'nullable|string|max:255',
                 'quality_assessment' => 'nullable|boolean',
+                'sample_calibration' => 'nullable|boolean',
             ]);
 
             // Associate project with authenticated user
             $validated['user_id'] = Auth::id();
             $validated['quality_assessment'] = $request->boolean('quality_assessment');
+            $validated['sample_calibration'] = $request->boolean('sample_calibration');
             $project = \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $importData, $request, $importSections, $importer) {
                 $project = Project::create($validated);
 
@@ -291,6 +298,7 @@ class ProjectController extends Controller
                     'area' => $project->area,
                     'type_of_publication' => $project->type_of_publication,
                 'quality_assessment' => (bool) $project->quality_assessment,
+                'sample_calibration' => (bool) $project->sample_calibration,
                 ]
             ]);
         } catch (\Illuminate\Validation\ValidationException $e) {
@@ -328,12 +336,15 @@ class ProjectController extends Controller
             'area' => 'nullable|string|max:255',
             'type_of_publication' => 'nullable|string|max:255',
             'quality_assessment' => 'nullable|boolean',
+            'sample_calibration' => 'nullable|boolean',
         ]);
-        // Kept as it is when the form does not send it
-        if ($request->has('quality_assessment')) {
-            $validated['quality_assessment'] = $request->boolean('quality_assessment');
-        } else {
-            unset($validated['quality_assessment']);
+        // Kept as they are when the form does not send them
+        foreach (['quality_assessment', 'sample_calibration'] as $flag) {
+            if ($request->has($flag)) {
+                $validated[$flag] = $request->boolean($flag);
+            } else {
+                unset($validated[$flag]);
+            }
         }
 
         $project->update($validated);
@@ -354,6 +365,7 @@ class ProjectController extends Controller
                 'area' => $project->area,
                 'type_of_publication' => $project->type_of_publication,
                 'quality_assessment' => (bool) $project->quality_assessment,
+                'sample_calibration' => (bool) $project->sample_calibration,
             ]
         ]);
     }

@@ -3,7 +3,6 @@
 namespace App\Jobs;
 
 use App\Models\InitialScreening;
-use App\Models\Study;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
@@ -65,8 +64,8 @@ class ProcessOllama implements ShouldQueue
             return;
         }
 
-        $studies = Study::where('project_id', $this->initialScreening->project_id)
-            ->where('status_duplicados_exclusao', 1)
+        // Only the studies the screening covers (all, or the calibration sample or rest)
+        $studies = $this->initialScreening->scopedStudies()
             ->when($this->onlyPending, function ($query) {
                 // Skip studies that already have an include/exclude decision in this screening
                 $query->whereNotIn('id', DB::table('initial_screening_study')

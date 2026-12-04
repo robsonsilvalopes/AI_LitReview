@@ -30,7 +30,7 @@ tool, as long as it follows the fields below.
 | `project` | object | no | `{ "name": string }`: name of the exported project. When creating a project from the file, it fills the name field if that is empty. |
 | `sections` | array of strings | no | Sections included in the file. Informative only: the import looks at the section fields themselves. |
 @foreach ($sections as $key => $label)
-| `{!! $key !!}` | {!! in_array($key, ['protocol', 'question_framework', 'quality_assessment']) ? 'object' : 'array of objects' !!} | no | {!! $label !!} (see below). |
+| `{!! $key !!}` | {!! in_array($key, ['protocol', 'question_framework', 'quality_assessment', 'sample_calibration']) ? 'object' : 'array of objects' !!} | no | {!! $label !!} (see below). |
 @endforeach
 
 ## `protocol` (object)
@@ -135,6 +135,26 @@ Each question:
 | `question` | string | yes | The question. A question whose text already exists in the project is skipped. |
 | `options` | array of objects | yes | The scores the question can get, at least one and at most 20: `{ "score": number, "description": string or null }`, where `description` says when to apply the score. Scores that are not numbers, and repeated scores, are dropped; a question left without scores is skipped. |
 
+## `sample_calibration` (object)
+
+The optional sample calibration of the initial selection: whether it is on, and the thresholds an AI screening configuration must reach on a random sample screened by people before it screens the rest of the studies. The sample, the screenings and the decisions are not exported.
+
+| Field | Type | Description |
+|---|---|---|
+| `enabled` | boolean | Whether the project uses the sample calibration. `true` turns it on in the project; `false` never turns it off. |
+| `thresholds` | object | The thresholds (table below). Missing or invalid values get the default. |
+
+Thresholds:
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `recall` | number (0 to 1) | 0.90 | Minimum recall of the AI against the human decisions on the sample. |
+| `kappa` | number (-1 to 1) | 0.80 | Minimum Cohen's kappa against the human decisions on the sample. |
+| `min_included` | integer | 30 | Minimum number of studies included by people in the sample; with fewer, the sample is insufficient. |
+| `margin` | number (0 to 0.5) | 0.03 | A configuration approved by less than this margin above a threshold is borderline and needs confirmation. |
+| `fraction` | number (0.01 to 1) | 0.20 | Suggested fraction of the studies for the sample. |
+| `require_ci` | boolean | false | Also require the lower bound of the 95% bootstrap interval to reach the thresholds. |
+
 ## Example
 
 ```json
@@ -143,7 +163,7 @@ Each question:
     "version": 1,
     "exported_at": "2026-01-31T14:05:00+00:00",
     "project": { "name": "Example review" },
-    "sections": ["protocol", "question_framework", "search_strings", "research_questions", "inclusion_criteria", "exclusion_criteria", "prompt_templates", "quality_assessment"],
+    "sections": ["protocol", "question_framework", "search_strings", "research_questions", "inclusion_criteria", "exclusion_criteria", "prompt_templates", "quality_assessment", "sample_calibration"],
     "protocol": {
         "description": "Systematic review of an example topic.",
         "objective": "Map the approaches reported for the example topic.",
@@ -191,6 +211,10 @@ Each question:
                 ]
             }
         ]
+    },
+    "sample_calibration": {
+        "enabled": true,
+        "thresholds": { "recall": 0.9, "kappa": 0.8, "min_included": 30, "margin": 0.03, "fraction": 0.2, "require_ci": false }
     }
 }
 ```

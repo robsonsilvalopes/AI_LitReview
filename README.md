@@ -43,6 +43,7 @@ Searches in bibliographic databases are performed **outside** the tool; candidat
 | **Study corpus** | Import references (Excel/CSV, BibTeX, RIS) linked to the database they came from; bulk PDF upload with automatic assignment when filenames match study IDs (e.g. `S1.pdf`). |
 | **Duplicate removal** | Resolve duplicates before selection. |
 | **Initial selection** | Title/abstract screening; unlimited **screenings** per activity (Human, AI OpenRouter, or AI Local). |
+| **Sample calibration** | Optional, per project: an AI configuration screens the rest of the studies only after reaching recall and kappa thresholds against human decisions on a random sample; doubtful cases go to human review. |
 | **Final selection** | Full-text screening using the Markdown version of each study's PDF. |
 | **Data extraction** | Configurable extraction fields; human and AI extraction with structured JSON outputs; the passages each AI answer came from are highlighted in the article, one color per field. |
 | **Quality assessment** | Optional phase, turned on per project: questions with a code, the dimension assessed and one or more scores (each with when to apply it); human or AI assessments with a total score per study. |
@@ -53,6 +54,22 @@ Searches in bibliographic databases are performed **outside** the tool; candidat
 | **LLM providers** | **OpenRouter** (cloud, pay-as-you-go) and **Ollama** (local, privacy-friendly). |
 
 ## What's new
+
+### Sample calibration of the initial selection
+
+An optional check, turned on with **Sample calibration in the initial selection** when creating or editing the project (`projects.sample_calibration`). An AI screening configuration only screens the rest of the studies after it matches the human decisions on a random sample. With the option off, the Initial Selection page works as before; turning it off after use hides the card and keeps the sample, metrics and decisions. Based on Heller, Ziegler & Stoeger (2026), *Systematic Reviews* 15:314, [doi:10.1186/s13643-026-03397-2](https://doi.org/10.1186/s13643-026-03397-2).
+
+- **Card on the Initial Selection page** (`app/Services/SampleCalibration.php`, `app/Http/Controllers/InitialCalibrationController.php`), in six steps:
+  1. **Draw the sample**: a random fraction (default 20%) of the studies kept after duplicates, with a recorded seed so the draw can be reproduced. It can be enlarged later (the next studies of the same seeded order are added).
+  2. **Human double screening**: two Human screenings limited to the sample. The card shows the kappa between them and links to the divergences; the study's own decision in the table is the reference.
+  3. **AI configurations**: AI screenings limited to the sample, varying model, template and temperature.
+  4. **Evaluate**: recall, precision, Cohen's kappa and accuracy against the reference, with 95% bootstrap intervals. Seals: **Approved** (recall ≥ 0.90 and kappa ≥ 0.80), **Borderline** (less than 0.03 above a threshold: applied only with confirmation), **Rejected**, **Insufficient sample** (fewer than 30 included studies in the sample). A response that could not be interpreted counts as an inclusion. The suggested configuration is the approved one with the highest recall, then kappa, then the lowest cost.
+  5. **Apply to the rest**: creates the approved configuration for the studies out of the sample (1 to 3 runs; more than one needs a temperature above zero) and starts processing.
+  6. **Consolidate**: records inclusions and firm exclusions (a criterion with an extreme Likert score: exclusion 7 or inclusion 1). Weak exclusions, responses not interpreted and runs that disagree stay **N/A** for human review. A decision a person already gave is never changed.
+- **Thresholds** (recall, kappa, minimum included, margin, sample fraction, and optionally requiring the lower bound of the 95% interval) are set per project in the card and travel in the project JSON export (section **Sample Calibration**).
+- **Screening scope** (`initial_screenings.scope`): `all` (as before), `sample` or `rest`. AI jobs, the screening page and its progress only cover the scope.
+- **Who decided** (`studies.origem_selecao_inicial`): human, AI, flagged for review, reviewed (a person decided a case the AI decided or flagged), or included with "include all N/A". The study table shows it, has a **Calibration** filter (sample, divergences, rest, decided by the AI, flagged for review), and the Initial Selection **Download XLS** has a *Decision source* column. Each AI decision gets a comment naming the screening and the calibration. The "include all N/A" endpoint asks for confirmation while flagged cases are not reviewed.
+- **Report and PRISMA**: the report has a **Sample Calibration of the Initial Selection** section (sample, configurations tested with their metrics, approved configuration, studies decided by each path); the PRISMA checklist item **8** (selection process) describes the same in *Recorded in the tool*. The flow diagram does not change.
 
 ### Quality assessment of the included studies
 

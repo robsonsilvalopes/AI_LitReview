@@ -17,6 +17,8 @@ class Project extends Model
         'area',
         'type_of_publication',
         'quality_assessment',
+        'sample_calibration',
+        'calibration_settings',
         'user_id',
         'prisma_flow',
         'prisma_checklist',
@@ -33,6 +35,8 @@ class Project extends Model
         'question_framework_elements' => 'array',
         'search_date_limit' => 'boolean',
         'quality_assessment' => 'boolean',
+        'sample_calibration' => 'boolean',
+        'calibration_settings' => 'array',
         'search_date_from' => 'date:Y-m-d',
         'search_date_to' => 'date:Y-m-d',
     ];
@@ -123,6 +127,14 @@ class Project extends Model
     public function initialScreenings()
     {
         return $this->hasMany(InitialScreening::class);
+    }
+
+    /**
+     * Sample calibration of the initial selection (kept when the option is turned off).
+     */
+    public function initialCalibration()
+    {
+        return $this->hasOne(InitialCalibration::class);
     }
 
     /**

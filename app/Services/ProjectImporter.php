@@ -50,6 +50,7 @@ class ProjectImporter
                         'exclusionCriterias', 'exclusion_criteria'),
                     'prompt_templates' => $this->templates($project, $payload, $userId),
                     'quality_assessment' => $this->qualityAssessment($project, $payload),
+                    'sample_calibration' => $this->sampleCalibration($project, $payload),
                     default => null,
                 };
             }
@@ -242,6 +243,25 @@ class ProjectImporter
         }
 
         return compact('imported', 'skipped');
+    }
+
+    /**
+     * Sample calibration: turns the option on when the file has it on (never off) and takes the
+     * thresholds (recall, kappa, minimum included, margin, sample fraction) from the file.
+     */
+    private function sampleCalibration(Project $project, array $payload): array
+    {
+        if (!empty($payload['enabled'])) {
+            $project->sample_calibration = true;
+        }
+        $imported = 0;
+        if (is_array($payload['thresholds'] ?? null) && $payload['thresholds']) {
+            $project->calibration_settings = SampleCalibration::sanitizeSettings($payload['thresholds']);
+            $imported = 1;
+        }
+        $project->save();
+
+        return ['imported' => $imported, 'skipped' => 0];
     }
 
     private function text($value): string
