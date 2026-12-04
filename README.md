@@ -57,7 +57,9 @@ Searches in bibliographic databases are performed **outside** the tool; candidat
 
 ### Sample calibration of the initial selection
 
-An optional check, turned on with **Sample calibration in the initial selection** when creating or editing the project (`projects.sample_calibration`). An AI screening configuration only screens the rest of the studies after it matches the human decisions on a random sample. With the option off, the Initial Selection page works as before; turning it off after use hides the card and keeps the sample, metrics and decisions. Based on Heller, Ziegler & Stoeger (2026), *Systematic Reviews* 15:314, [doi:10.1186/s13643-026-03397-2](https://doi.org/10.1186/s13643-026-03397-2).
+An optional check, turned on with **Sample calibration in the initial selection** when creating or editing the project (`projects.sample_calibration`). An AI screening configuration only screens the rest of the studies after it matches the human decisions on a random sample. With the option off, the Initial Selection page works as before; turning it off after use hides the card and keeps the sample, metrics and decisions.
+
+**Reference:** Heller F, Ziegler A, Stoeger H. Systematically evaluating LLM-based title-abstract screening configurations: toward a workflow for systematic reviews. *Systematic Reviews*. 2026;15:314. [doi:10.1186/s13643-026-03397-2](https://doi.org/10.1186/s13643-026-03397-2)
 
 - **Card on the Initial Selection page** (`app/Services/SampleCalibration.php`, `app/Http/Controllers/InitialCalibrationController.php`), in six steps:
   1. **Draw the sample**: a random fraction (default 20%) of the studies kept after duplicates, with a recorded seed so the draw can be reproduced. It can be enlarged later (the next studies of the same seeded order are added).
