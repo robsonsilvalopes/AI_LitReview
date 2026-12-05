@@ -20,7 +20,10 @@
         position: fixed; top: 5.5rem; right: 1rem; bottom: 1rem; width: 280px; z-index: 1029;
         display: flex; flex-direction: column; border-radius: .5rem; overflow: hidden;
         box-shadow: 0 .25rem 1rem rgba(46, 38, 61, .16);
+        /* bg-menu-theme only paints inside the theme's side menu: give the panel its own background */
+        background-color: var(--bs-paper-bg, #fff);
     }
+    #projectSteps > .d-flex { flex-wrap: nowrap !important; }
     #projectSteps .steps-body { overflow-y: auto; overflow-x: hidden; flex: 1 1 auto; padding: .25rem .5rem .75rem; }
     #projectSteps .step-link > span { min-width: 0; overflow-wrap: anywhere; }
     #projectSteps .steps-group { font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; opacity: .6; margin: .9rem .5rem .35rem; }

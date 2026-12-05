@@ -13,7 +13,7 @@
                 <h5 class="card-title mb-0">
                     <i class="icon-base ri ri-node-tree me-2"></i>Research Question Framework
                 </h5>
-                <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2 mw-100">
                     <select id="qfFramework" class="form-select form-select-sm" style="width: auto;" @disabled(!$qfCanEdit) aria-label="Framework">
                         <option value="">None</option>
                         @foreach($qfDefinitions as $key => $def)
