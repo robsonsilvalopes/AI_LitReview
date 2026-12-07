@@ -1460,18 +1460,31 @@ document.addEventListener('DOMContentLoaded', function() {
 
 @include('content.projects.partials.study-markdown-tab')
 
+<style>
+    /* Study view modals: full screen; on tablets and up each column scrolls on its own,
+       on phones the columns stack, the PDF gets a fixed height and the body scrolls */
+    .study-view-body { display: flex; flex-direction: column; }
+    .study-view-pdf-col { overflow: hidden; height: 75vh; }
+    @media (min-width: 768px) {
+        .study-view-body { overflow: hidden; }
+        .study-view-body > .row { min-height: 0; }
+        .study-view-pdf-col { height: 100%; min-height: 0; }
+        .study-view-col { height: 100%; overflow-y: auto; overflow-x: hidden; }
+    }
+</style>
+
 <!-- Study View Modal -->
 <div class="modal fade" id="studyViewModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered" role="document" style="max-width: 95vw;">
-        <div class="modal-content" style="height: 90vh;">
+    <div class="modal-dialog modal-fullscreen" role="document">
+        <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title">Study Details</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body p-0" style="height: calc(90vh - 120px); overflow: hidden; display: flex; flex-direction: column;">
-                <div class="row g-0 flex-grow-1" style="min-height: 0;">
+            <div class="modal-body p-0 study-view-body">
+                <div class="row g-0 flex-grow-1">
                     <!-- Left side: PDF Preview -->
-                    <div class="col-md-9 border-end d-flex flex-column" style="overflow: hidden; min-height: 0;">
+                    <div class="col-md-8 border-end d-flex flex-column study-view-pdf-col">
                         <ul class="nav nav-tabs px-3 pt-2" role="tablist">
                             <li class="nav-item" role="presentation">
                                 <button class="nav-link active" id="study-view-pdf-tab" data-bs-toggle="tab" data-bs-target="#study-view-pdf-pane" type="button" role="tab">
@@ -1501,7 +1514,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         </div>
                     </div>
                     <!-- Right side: Study Information and Actions -->
-                    <div class="col-md-3" style="height: 100%; overflow: auto;">
+                    <div class="col-md-4 study-view-col">
                         <div class="p-4">
                             <input type="hidden" id="study_view_id" name="study_id">
                             <span id="study-view-custom-id" class="badge bg-label-primary mb-2"></span>
@@ -1517,15 +1530,15 @@ document.addEventListener('DOMContentLoaded', function() {
                                 <h6 class="text-muted mb-2">Status</h6>
                                 <div class="d-flex gap-2">
                                     <div class="card flex-fill mb-0 cursor-pointer study-status-card" id="includeCard" onclick="selectStudyStatus('include')" style="cursor: pointer; border: 2px solid transparent;">
-                                        <div class="card-body p-2 text-center">
-                                            <i class="icon-base ri ri-check-line text-success mb-1" style="font-size: 1.5rem;"></i>
-                                            <div class="small fw-semibold text-success">Include</div>
+                                        <div class="card-body p-3 text-center">
+                                            <i class="icon-base ri ri-check-line text-success mb-1" style="font-size: 2rem;"></i>
+                                            <div class="fw-semibold text-success">Include</div>
                                         </div>
                                     </div>
                                     <div class="card flex-fill mb-0 cursor-pointer study-status-card" id="excludeCard" onclick="selectStudyStatus('exclude')" style="cursor: pointer; border: 2px solid transparent;">
-                                        <div class="card-body p-2 text-center">
-                                            <i class="icon-base ri ri-close-line text-danger mb-1" style="font-size: 1.5rem;"></i>
-                                            <div class="small fw-semibold text-danger">Exclude</div>
+                                        <div class="card-body p-3 text-center">
+                                            <i class="icon-base ri ri-close-line text-danger mb-1" style="font-size: 2rem;"></i>
+                                            <div class="fw-semibold text-danger">Exclude</div>
                                         </div>
                                     </div>
                                 </div>
@@ -1537,7 +1550,7 @@ document.addEventListener('DOMContentLoaded', function() {
                                     <div class="card-header py-2">
                                         <h6 class="mb-0" id="criteriaCardTitle">Criteria</h6>
                                     </div>
-                                    <div class="card-body p-2" id="criteriaList" style="max-height: 200px; overflow-y: auto;">
+                                    <div class="card-body p-2" id="criteriaList">
                                         <!-- Criteria checkboxes will be populated by JavaScript -->
                                     </div>
                                 </div>
@@ -1569,16 +1582,16 @@ document.addEventListener('DOMContentLoaded', function() {
 
 <!-- Study View Modal for AI Types -->
 <div class="modal fade" id="studyViewModalAI" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered" role="document" style="max-width: 95vw;">
-        <div class="modal-content" style="height: 90vh;">
+    <div class="modal-dialog modal-fullscreen" role="document">
+        <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title">Study Details</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body p-0" style="height: calc(90vh - 120px); overflow: hidden; display: flex; flex-direction: column;">
-                <div class="row g-0 flex-grow-1" style="min-height: 0;">
+            <div class="modal-body p-0 study-view-body">
+                <div class="row g-0 flex-grow-1">
                     <!-- Left side: PDF Preview -->
-                    <div class="col-md-8 border-end d-flex flex-column" style="overflow: hidden; min-height: 0;">
+                    <div class="col-md-7 border-end d-flex flex-column study-view-pdf-col">
                         <ul class="nav nav-tabs px-3 pt-2" role="tablist">
                             <li class="nav-item" role="presentation">
                                 <button class="nav-link active" id="study-view-ai-pdf-tab" data-bs-toggle="tab" data-bs-target="#study-view-ai-pdf-pane" type="button" role="tab">
@@ -1608,7 +1621,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         </div>
                     </div>
                     <!-- Right side: Study Information and Actions -->
-                    <div class="col-md-4" style="height: 100%; overflow: auto;">
+                    <div class="col-md-5 study-view-col">
                         <div class="p-4">
                             <input type="hidden" id="study_view_ai_id" name="study_id">
                             <span id="study-view-ai-custom-id" class="badge bg-label-primary mb-2"></span>
@@ -1661,15 +1674,15 @@ document.addEventListener('DOMContentLoaded', function() {
                                 <h6 class="text-muted mb-2">Status</h6>
                                 <div class="d-flex gap-2">
                                     <div class="card flex-fill mb-0 cursor-pointer study-status-card-ai" id="includeCardAI" onclick="selectStudyStatusAI('include')" style="cursor: pointer; border: 2px solid transparent;">
-                                        <div class="card-body p-2 text-center">
-                                            <i class="icon-base ri ri-check-line text-success mb-1" style="font-size: 1.5rem;"></i>
-                                            <div class="small fw-semibold text-success">Include</div>
+                                        <div class="card-body p-3 text-center">
+                                            <i class="icon-base ri ri-check-line text-success mb-1" style="font-size: 2rem;"></i>
+                                            <div class="fw-semibold text-success">Include</div>
                                         </div>
                                     </div>
                                     <div class="card flex-fill mb-0 cursor-pointer study-status-card-ai" id="excludeCardAI" onclick="selectStudyStatusAI('exclude')" style="cursor: pointer; border: 2px solid transparent;">
-                                        <div class="card-body p-2 text-center">
-                                            <i class="icon-base ri ri-close-line text-danger mb-1" style="font-size: 1.5rem;"></i>
-                                            <div class="small fw-semibold text-danger">Exclude</div>
+                                        <div class="card-body p-3 text-center">
+                                            <i class="icon-base ri ri-close-line text-danger mb-1" style="font-size: 2rem;"></i>
+                                            <div class="fw-semibold text-danger">Exclude</div>
                                         </div>
                                     </div>
                                 </div>
