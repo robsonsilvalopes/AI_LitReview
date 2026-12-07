@@ -2342,18 +2342,28 @@ document.addEventListener('DOMContentLoaded', function() {
     </div>
 </div>
 
+<style>
+    /* Study view modal: full screen; on tablets and up each column scrolls on its own, on phones the body scrolls */
+    .study-view-body { display: flex; flex-direction: column; }
+    @media (min-width: 768px) {
+        .study-view-body { overflow: hidden; }
+        .study-view-body > .row { min-height: 0; }
+        .study-view-col { height: 100%; overflow-y: auto; overflow-x: hidden; }
+    }
+</style>
+
 <!-- Study View Modal -->
 <div class="modal fade" id="studyViewModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered" role="document" style="max-width: 95vw;">
-        <div class="modal-content" style="height: 90vh;">
+    <div class="modal-dialog modal-fullscreen" role="document">
+        <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title">Study Details</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body p-0" style="height: calc(90vh - 120px); overflow: hidden; display: flex; flex-direction: column;">
-                <div class="row g-0 flex-grow-1" style="min-height: 0;">
+            <div class="modal-body p-0 study-view-body">
+                <div class="row g-0 flex-grow-1">
                     <!-- Left side: Screenings Table -->
-                    <div class="col-md-9 border-end d-flex flex-column" style="overflow-y: auto; overflow-x: hidden; min-height: 0; max-height: 100%;">
+                    <div class="col-md-9 border-end study-view-col">
                         <div class="p-4">
                             <input type="hidden" id="study_view_id" name="study_id">
                             <div class="mb-3">
@@ -2394,7 +2404,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         </div>
                     </div>
                     <!-- Right side: Study Information -->
-                    <div class="col-md-3" style="height: 100%; overflow: auto;">
+                    <div class="col-md-3 study-view-col">
                         <div class="p-4">
                             <!-- Include/Exclude Selection -->
                             <div class="mb-3">
