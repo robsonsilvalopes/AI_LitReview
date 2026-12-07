@@ -246,7 +246,7 @@
             return '<tr' + (suggested ? ' class="table-success"' : '') + '>' +
                 '<td>' + (suggested ? '<i class="icon-base ri ri-star-fill text-warning me-1" title="Suggested: highest recall, then kappa, then lowest cost"></i>' : '') +
                     '<a href="/projects/' + projectId + '/initial-screenings/' + cfg.id + '">' + esc(cfg.name) + '</a>' +
-                    '<small class="text-muted d-block">' + esc(cfg.model || '-') + ' · ' + esc(cfg.template || '-') + ' · T ' + esc(cfg.temperature ?? '-') + '</small></td>' +
+                    '<small class="text-muted d-block">' + esc(cfg.model || '-') + ' · ' + esc(cfg.template || '-') + ' · T ' + esc(cfg.temperature ?? '-') + (cfg.reasoning_effort ? ' · reasoning ' + esc(cfg.reasoning_effort) : '') + '</small></td>' +
                 '<td>' + (m ? fmt(m.recall) + ci(cfg.ci.recall) : '-') + '</td>' +
                 '<td>' + (m ? fmt(m.precision) + ci(cfg.ci.precision) : '-') + '</td>' +
                 '<td>' + (m ? fmt(m.kappa) + ci(cfg.ci.kappa) : '-') + '</td>' +
@@ -347,7 +347,7 @@
         if (!applyConfig) return;
         const borderline = applyConfig.seal === 'borderline';
         const m = applyConfig.metrics;
-        document.getElementById('calibrationApplyText').innerHTML = 'A new screening with the configuration <strong>' + esc(applyConfig.name) + '</strong> (' + esc(applyConfig.model || '-') + ', template ' + esc(applyConfig.template || '-') + ', temperature ' + esc(applyConfig.temperature ?? '-') + ') will screen the <strong>' + state.calibration.rest_size + '</strong> studies out of the sample. ' +
+        document.getElementById('calibrationApplyText').innerHTML = 'A new screening with the configuration <strong>' + esc(applyConfig.name) + '</strong> (' + esc(applyConfig.model || '-') + ', template ' + esc(applyConfig.template || '-') + ', temperature ' + esc(applyConfig.temperature ?? '-') + (applyConfig.reasoning_effort ? ', reasoning effort ' + esc(applyConfig.reasoning_effort) : '') + ') will screen the <strong>' + state.calibration.rest_size + '</strong> studies out of the sample. ' +
             'On the sample: recall ' + fmt(m.recall) + ', precision ' + fmt(m.precision) + ', kappa ' + fmt(m.kappa) + '.' +
             (state.calibration.approval ? '<br><span class="text-warning">A configuration was already applied; this replaces it for the next consolidation.</span>' : '');
         const runs = document.getElementById('calibrationApplyRuns');

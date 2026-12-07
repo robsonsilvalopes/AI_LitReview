@@ -1353,7 +1353,13 @@ function initInitialScreeningsTable() {
         columns: [
             { data: 'nome', name: 'nome', orderable: true, searchable: true },
             { data: 'tipo', name: 'tipo', orderable: true, searchable: true },
-            { data: 'ai_model', name: 'ai_model', orderable: false, searchable: false },
+            { data: 'ai_model', name: 'ai_model', orderable: false, searchable: false, render: function(data, type, row) {
+                const model = jQuery('<div>').text(data || '-').html();
+                if (type !== 'display' || !row.reasoning_effort) {
+                    return model;
+                }
+                return model + '<small class="text-muted d-block">Reasoning: ' + jQuery('<div>').text(row.reasoning_effort).html() + '</small>';
+            } },
             { data: 'template', name: 'template', orderable: false, searchable: false },
             { data: 'responsavel', name: 'responsavel', orderable: true, searchable: false },
             { data: 'data', name: 'data', orderable: true, searchable: false },
@@ -1552,6 +1558,53 @@ function getNextScreeningName() {
     });
 }
 
+// Reasoning effort levels of each OpenRouter model, from the available-models endpoint
+let screeningModelsById = {};
+
+// Options of the reasoning effort field for the chosen model; hidden when the model doesn't let it be chosen
+function updateReasoningEffortField() {
+    const container = document.getElementById('screening_reasoning_container');
+    const select = document.getElementById('screening_reasoning_effort');
+    if (!container || !select) {
+        return;
+    }
+    const tipo = document.getElementById('screening_tipo').value;
+    const model = screeningModelsById[document.getElementById('screening_ai_model_id').value];
+    const levels = (tipo === 'AI OpenRouter' && model && Array.isArray(model.reasoning_efforts)) ? model.reasoning_efforts : [];
+    select.innerHTML = '';
+    if (!levels.length) {
+        container.style.display = 'none';
+        updateReasoningEffortWarning();
+        return;
+    }
+    levels.forEach(level => {
+        const option = document.createElement('option');
+        option.value = level;
+        option.textContent = level;
+        select.appendChild(option);
+    });
+    select.value = levels.includes(model.default_reasoning_effort) ? model.default_reasoning_effort : levels[0];
+    container.style.display = 'block';
+    updateReasoningEffortWarning();
+}
+
+function updateReasoningEffortWarning() {
+    const warning = document.getElementById('screening_reasoning_minimal_warning');
+    const select = document.getElementById('screening_reasoning_effort');
+    const container = document.getElementById('screening_reasoning_container');
+    if (warning) {
+        warning.style.display = (select && select.value === 'minimal' && container.style.display !== 'none') ? 'block' : 'none';
+    }
+}
+
+document.addEventListener('change', function(e) {
+    if (e.target && e.target.id === 'screening_ai_model_id') {
+        updateReasoningEffortField();
+    } else if (e.target && e.target.id === 'screening_reasoning_effort') {
+        updateReasoningEffortWarning();
+    }
+});
+
 function loadAvailableModelsForScreening(tipo) {
     const projectId = {{ $project->id }};
     const select = document.getElementById('screening_ai_model_id');
@@ -1561,6 +1614,8 @@ function loadAvailableModelsForScreening(tipo) {
     const templateSelect = document.getElementById('screening_template_id');
     document.getElementById('screening_temperature_container').style.display =
         (tipo === 'AI OpenRouter' || tipo === 'AI Local') ? 'block' : 'none';
+    screeningModelsById = {};
+    updateReasoningEffortField();
     if (tipo === 'Human') {
         container.style.display = 'none';
         templateContainer.style.display = 'none';
@@ -1593,6 +1648,7 @@ function loadAvailableModelsForScreening(tipo) {
                     const option = document.createElement('option');
                     option.value = model.id;
                     option.textContent = model.name;
+                    screeningModelsById[model.id] = model;
                     select.appendChild(option);
                 });
             } else {
@@ -1688,6 +1744,16 @@ function openEditInitialScreeningModal(screeningId) {
                 const temperatureField = document.getElementById('screening_temperature');
                 temperatureField.value = screening.temperature ?? '';
                 temperatureField.disabled = true;
+                // Reasoning effort: read-only, part of the configuration the studies were screened with
+                const reasoningField = document.getElementById('screening_reasoning_effort');
+                reasoningField.innerHTML = '';
+                const reasoningOption = document.createElement('option');
+                reasoningOption.value = screening.reasoning_effort || '';
+                reasoningOption.textContent = screening.reasoning_effort || 'Not sent (model default)';
+                reasoningField.appendChild(reasoningOption);
+                reasoningField.disabled = true;
+                document.getElementById('screening_reasoning_container').style.display = screening.tipo === 'AI OpenRouter' ? 'block' : 'none';
+                updateReasoningEffortWarning();
                 setTimeout(() => {
                     if (screening.ai_model_id) {
                         aiModelField.value = screening.ai_model_id;
@@ -1787,6 +1853,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     ai_model_id: document.getElementById('screening_ai_model_id').value || null,
                     template_id: templateId || null,
                     temperature: document.getElementById('screening_temperature').value || null,
+                    reasoning_effort: document.getElementById('screening_reasoning_container').style.display !== 'none'
+                        ? (document.getElementById('screening_reasoning_effort').value || null)
+                        : null,
                     responsavel_id: document.getElementById('screening_responsavel_id').value,
                     data: document.getElementById('screening_data').value,
                     scope: document.getElementById('screening_scope') ? document.getElementById('screening_scope').value : 'all',
@@ -1888,6 +1957,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 document.getElementById('screening_tipo').disabled = false;
                 document.getElementById('screening_ai_model_id').disabled = false;
                 document.getElementById('screening_temperature').disabled = false;
+                document.getElementById('screening_reasoning_effort').disabled = false;
                 const templateField = document.getElementById('screening_template_id');
                 if (templateField) {
                     templateField.disabled = false;
@@ -1903,6 +1973,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 document.getElementById('initialScreeningError').style.display = 'none';
                 document.getElementById('screening_ai_model_container').style.display = 'none';
                 document.getElementById('screening_temperature_container').style.display = 'none';
+                document.getElementById('screening_reasoning_container').style.display = 'none';
+                document.getElementById('screening_reasoning_effort').innerHTML = '';
+                document.getElementById('screening_reasoning_minimal_warning').style.display = 'none';
+                screeningModelsById = {};
                 const templateContainer = document.getElementById('screening_template_container');
                 if (templateContainer) {
                     templateContainer.style.display = 'none';
@@ -2475,6 +2549,14 @@ document.addEventListener('DOMContentLoaded', function() {
                         <label for="screening_temperature" class="form-label">Temperature</label>
                         <input type="number" class="form-control" id="screening_temperature" name="temperature" min="0" max="2" step="0.01" value="0.1" placeholder="Not recorded">
                         <div class="form-text">From 0 to 2. Lower values give more consistent answers.</div>
+                    </div>
+                    <div class="mb-3" id="screening_reasoning_container" style="display: none;">
+                        <label for="screening_reasoning_effort" class="form-label">Reasoning effort</label>
+                        <select class="form-select" id="screening_reasoning_effort" name="reasoning_effort"></select>
+                        <div class="form-text">Levels the selected model accepts. Medium is preselected when available.</div>
+                        <div class="alert alert-warning small py-2 px-3 mt-2 mb-0" id="screening_reasoning_minimal_warning" style="display: none;">
+                            Minimal effort tends to make the screening worse, especially with complex criteria.
+                        </div>
                     </div>
                     <div class="mb-3" id="screening_template_container" style="display: none;">
                         <label for="screening_template_id" class="form-label">Template <span class="text-danger">*</span></label>

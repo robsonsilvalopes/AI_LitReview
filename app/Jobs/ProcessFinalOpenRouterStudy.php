@@ -138,6 +138,7 @@ class ProcessFinalOpenRouterStudy implements ShouldQueue
                             'total_duration' => null,
                             'input_tokens' => null,
                             'output_tokens' => null,
+                            'reasoning_tokens' => null,
                             'total_tokens' => null,
                             'cost' => 0.0,
                             'updated_at' => now(),
@@ -175,7 +176,7 @@ class ProcessFinalOpenRouterStudy implements ShouldQueue
                 'Content-Type' => 'application/json',
                 'HTTP-Referer' => config('app.url'),
                 'X-Title' => 'AILitReview Screening',
-            ])->timeout(60)->post('https://openrouter.ai/api/v1/chat/completions', [
+            ])->timeout(60)->post('https://openrouter.ai/api/v1/chat/completions', array_merge([
                 'model' => $modelId,
                 'messages' => [
                     [
@@ -184,7 +185,7 @@ class ProcessFinalOpenRouterStudy implements ShouldQueue
                     ]
                 ],
                 'temperature' => $this->finalScreening->temperature ?? 0.1,
-            ]);
+            ], \App\Services\ReasoningEffort::requestParameters($this->finalScreening->reasoning_effort)));
             $requestEndTime = microtime(true);
             $duration = (int)(($requestEndTime - $requestStartTime) * 1000);
 
@@ -196,6 +197,7 @@ class ProcessFinalOpenRouterStudy implements ShouldQueue
             $outputTokens = 0;
             $tokens = 0;
             $cost = 0.0;
+            $reasoningTokens = null;
 
             if (isset($responseData['usage'])) {
                 $usage = $responseData['usage'];
@@ -203,6 +205,8 @@ class ProcessFinalOpenRouterStudy implements ShouldQueue
                 $outputTokens = (int) ($usage['completion_tokens'] ?? 0);
                 $tokens = (int) ($usage['total_tokens'] ?? ($inputTokens + $outputTokens));
                 $cost = (float) ($usage['cost'] ?? 0.0);
+                // Reasoning tokens are already part of completion_tokens and of the cost
+                $reasoningTokens = \App\Services\ReasoningEffort::tokensFrom($usage);
             }
 
             Log::info('ProcessFinalOpenRouterStudy: API Response', [
@@ -295,6 +299,7 @@ class ProcessFinalOpenRouterStudy implements ShouldQueue
                         'total_duration' => $studyDuration,
                         'input_tokens' => $studyInputTokens,
                         'output_tokens' => $studyOutputTokens,
+                        'reasoning_tokens' => $reasoningTokens,
                         'total_tokens' => $studyTotalTokens,
                         'cost' => $studyCost,
                         'updated_at' => now(),

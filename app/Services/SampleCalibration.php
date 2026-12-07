@@ -390,6 +390,7 @@ class SampleCalibration
             'model' => $screening->aiModel?->name,
             'template' => $screening->template?->name,
             'temperature' => $screening->temperature,
+            'reasoning_effort' => $screening->reasoning_effort,
             'responsible' => $screening->responsavel?->name,
             'processed' => $processed,
             'total' => count($sampleIds),
@@ -638,6 +639,7 @@ class SampleCalibration
                     'ai_model_id' => $source->ai_model_id,
                     'template_id' => $source->template_id,
                     'temperature' => $source->temperature,
+                    'reasoning_effort' => $source->reasoning_effort,
                     // The source's responsible: the API key (or Ollama URL) the job uses is theirs
                     'responsavel_id' => $source->responsavel_id,
                     'data' => now()->toDateString(),
@@ -655,6 +657,7 @@ class SampleCalibration
                     'model' => $config['model'],
                     'template' => $config['template'],
                     'temperature' => $config['temperature'],
+                    'reasoning_effort' => $config['reasoning_effort'],
                     'seal' => $config['seal'],
                     'reasons' => $config['reasons'],
                     'confirmed_borderline' => $config['seal'] === 'borderline',
@@ -670,7 +673,7 @@ class SampleCalibration
                     'human_divergent' => $evaluation['humans']['divergent'],
                     'configs_tested' => array_map(fn ($c) => [
                         'id' => $c['id'], 'name' => $c['name'], 'model' => $c['model'], 'template' => $c['template'],
-                        'temperature' => $c['temperature'], 'seal' => $c['seal'], 'metrics' => $c['metrics'],
+                        'temperature' => $c['temperature'], 'reasoning_effort' => $c['reasoning_effort'], 'seal' => $c['seal'], 'metrics' => $c['metrics'],
                         'ci' => $c['ci'], 'unparsed' => $c['unparsed'], 'cost' => $c['cost'],
                     ], $evaluation['configs']),
                     'runs' => $runs,

@@ -60,6 +60,7 @@ class FinalScreeningController extends Controller
                     'ai_model_id' => $finalScreening->ai_model_id,
                     'template_id' => $finalScreening->template_id,
                     'temperature' => $finalScreening->temperature,
+                    'reasoning_effort' => $finalScreening->reasoning_effort,
                     'responsavel_id' => $finalScreening->responsavel_id,
                     'data' => $finalScreening->data->format('Y-m-d'),
                 ]
@@ -204,6 +205,7 @@ class FinalScreeningController extends Controller
                     'ai_model_id' => $screening->ai_model_id,
                     'template_id' => $screening->template_id,
                     'temperature' => $screening->temperature,
+                    'reasoning_effort' => $screening->reasoning_effort,
                     'template' => $screening->template ? $screening->template->name : '-',
                     'responsavel' => $screening->responsavel->name,
                     'responsavel_id' => $screening->responsavel_id,
@@ -245,6 +247,7 @@ class FinalScreeningController extends Controller
             'ai_model_id' => 'nullable|exists:available_models,id',
             'template_id' => 'nullable|exists:templates,id',
             'temperature' => 'nullable|numeric|min:0|max:2',
+            'reasoning_effort' => ['nullable', \Illuminate\Validation\Rule::in(\App\Services\ReasoningEffort::LEVELS)],
             'responsavel_id' => 'required|exists:users,id',
             'data' => 'required|date',
         ]);
@@ -293,6 +296,20 @@ class FinalScreeningController extends Controller
         }
 
         $validated['temperature'] = $validated['tipo'] === 'Human' ? null : ($validated['temperature'] ?? 0.1);
+
+        // Reasoning effort: OpenRouter only, a level the model accepts; Human and AI Local keep none
+        try {
+            $validated['reasoning_effort'] = app(\App\Services\ReasoningEffort::class)->resolve(
+                $validated['tipo'],
+                isset($aiModel) ? $aiModel->model_id : null,
+                $validated['reasoning_effort'] ?? null
+            );
+        } catch (\InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage()
+            ], 422);
+        }
         $validated['project_id'] = $project->id;
         $screening = FinalScreening::create($validated);
 
@@ -366,7 +383,17 @@ class FinalScreeningController extends Controller
         // Only allow updating the date field
         $validated = $request->validate([
             'data' => 'required|date',
+            'reasoning_effort' => ['nullable', \Illuminate\Validation\Rule::in(\App\Services\ReasoningEffort::LEVELS)],
         ]);
+
+        // The reasoning effort is part of the configuration the studies were screened with, like the model,
+        // template and temperature: changing it would misreport the studies already processed
+        if ($request->exists('reasoning_effort') && ($validated['reasoning_effort'] ?? null) !== $finalScreening->reasoning_effort) {
+            return response()->json([
+                'success' => false,
+                'message' => 'The reasoning effort cannot be changed after the screening is created. Create a new screening to use another level.'
+            ], 422);
+        }
 
         // Update only the date field
         $finalScreening->update([
@@ -582,12 +609,20 @@ class FinalScreeningController extends Controller
             ]);
         }
 
-        $models = $query->orderBy('name')->get()->map(function ($model) {
-            return [
+        // OpenRouter models: the reasoning effort levels each accepts (empty: no choice) and the one to preselect
+        $reasoning = $tipo === 'AI OpenRouter' ? app(\App\Services\ReasoningEffort::class) : null;
+        $models = $query->orderBy('name')->get()->map(function ($model) use ($reasoning) {
+            $data = [
                 'id' => $model->id,
                 'name' => $model->name,
                 'type' => $model->type,
             ];
+            if ($reasoning) {
+                $effort = $reasoning->forModel($model->model_id) ?? ['levels' => [], 'default' => null];
+                $data['reasoning_efforts'] = $effort['levels'];
+                $data['default_reasoning_effort'] = $effort['default'];
+            }
+            return $data;
         });
 
         return response()->json([
@@ -768,6 +803,7 @@ class FinalScreeningController extends Controller
                 'final_screening_study.total_duration',
                 'final_screening_study.input_tokens',
                 'final_screening_study.output_tokens',
+                'final_screening_study.reasoning_tokens',
                 'final_screening_study.total_tokens',
                 'final_screening_study.cost',
                 'final_screening_study.input_ai',
@@ -787,6 +823,7 @@ class FinalScreeningController extends Controller
             'Duration (ms)',
             'Input Tokens',
             'Output Tokens',
+            'Reasoning Tokens',
             'Total Tokens',
             'Cost',
             'Input AI (preview)',
@@ -799,7 +836,7 @@ class FinalScreeningController extends Controller
             'fill' => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => '70AD47']],
             'alignment' => ['horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER],
         ];
-        $sheet->getStyle('A1:K1')->applyFromArray($headerStyle);
+        $sheet->getStyle('A1:L1')->applyFromArray($headerStyle);
 
         $row = 2;
         foreach ($rows as $r) {
@@ -813,19 +850,38 @@ class FinalScreeningController extends Controller
             $sheet->setCellValue('E' . $row, $r->total_duration);
             $sheet->setCellValue('F' . $row, $r->input_tokens);
             $sheet->setCellValue('G' . $row, $r->output_tokens);
-            $sheet->setCellValue('H' . $row, $r->total_tokens);
-            $sheet->setCellValue('I' . $row, $r->cost);
-            $sheet->setCellValue('J' . $row, $inputPreview);
-            $sheet->setCellValue('K' . $row, $outputPreview);
+            $sheet->setCellValue('H' . $row, $r->reasoning_tokens);
+            $sheet->setCellValue('I' . $row, $r->total_tokens);
+            $sheet->setCellValue('J' . $row, $r->cost);
+            $sheet->setCellValue('K' . $row, $inputPreview);
+            $sheet->setCellValue('L' . $row, $outputPreview);
             $row++;
         }
 
-        foreach (range('A', 'K') as $col) {
+        foreach (range('A', 'L') as $col) {
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
-        $sheet->getColumnDimension('J')->setWidth(40);
         $sheet->getColumnDimension('K')->setWidth(40);
-        $sheet->getStyle('J2:K' . ($row - 1))->getAlignment()->setWrapText(true);
+        $sheet->getColumnDimension('L')->setWidth(40);
+        $sheet->getStyle('K2:L' . ($row - 1))->getAlignment()->setWrapText(true);
+
+        // The configuration the studies were screened with
+        $finalScreening->loadMissing(['aiModel', 'template', 'responsavel']);
+        $settings = $spreadsheet->createSheet();
+        $settings->setTitle('Screening');
+        $settings->fromArray([
+            ['Name', $finalScreening->nome],
+            ['Type', $finalScreening->tipo],
+            ['AI Model', $finalScreening->aiModel?->name ?? '-'],
+            ['Template', $finalScreening->template?->name ?? '-'],
+            ['Temperature', $finalScreening->temperature ?? 'Not recorded'],
+            ['Reasoning Effort', $finalScreening->tipo === 'AI OpenRouter' ? ($finalScreening->reasoning_effort ?? 'Not sent (model default)') : '-'],
+            ['Responsible', $finalScreening->responsavel?->name ?? '-'],
+            ['Date', $finalScreening->data?->format('Y-m-d')],
+        ], null, 'A1');
+        $settings->getStyle('A1:A8')->getFont()->setBold(true);
+        $settings->getColumnDimension('A')->setAutoSize(true);
+        $settings->getColumnDimension('B')->setAutoSize(true);
 
         $filename = 'final_screening_' . $finalScreening->id . '_studies_' . date('Y-m-d_His') . '.xlsx';
         $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);

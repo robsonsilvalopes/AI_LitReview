@@ -34,6 +34,7 @@
                 <th>Model</th>
                 <th>Template</th>
                 <th>Temp.</th>
+                <th>Reasoning</th>
                 <th>Recall (95% CI)</th>
                 <th>Precision (95% CI)</th>
                 <th>Kappa (95% CI)</th>
@@ -50,6 +51,7 @@
                 <td>{{ $c['model'] ?? '-' }}</td>
                 <td>{{ $c['template'] ?? '-' }}</td>
                 <td>{{ $c['temperature'] ?? '-' }}</td>
+                <td>{{ $c['reasoning_effort'] ?? '-' }}</td>
                 <td>{{ $c['metrics'] ? $cf($c['metrics']['recall']) . ' (' . $cci($c['ci']['recall'] ?? null) . ')' : '-' }}</td>
                 <td>{{ $c['metrics'] ? $cf($c['metrics']['precision']) . ' (' . $cci($c['ci']['precision'] ?? null) . ')' : '-' }}</td>
                 <td>{{ $c['metrics'] ? $cf($c['metrics']['kappa']) . ' (' . $cci($c['ci']['kappa'] ?? null) . ')' : '-' }}</td>

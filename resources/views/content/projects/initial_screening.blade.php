@@ -56,6 +56,12 @@
                         <p class="mb-0">{{ $initialScreening->temperature ?? 'Not recorded' }}</p>
                     </div>
                     @endif
+                    @if($initialScreening->tipo === 'AI OpenRouter')
+                    <div class="col-md-6 mt-4">
+                        <h6 class="text-muted mb-2">Reasoning Effort</h6>
+                        <p class="mb-0">{{ $initialScreening->reasoning_effort ?? 'Not sent (model default)' }}</p>
+                    </div>
+                    @endif
                 </div>
             </div>
         </div>

@@ -186,7 +186,8 @@ class PrismaChecklist
                 $who = $run->tipo === 'Human'
                     ? 'human reviewer' . ($run->responsavel ? ' (' . $run->responsavel->name . ')' : '')
                     : 'automation: large language model ' . ($run->aiModel?->name ?: 'not recorded') . ($run->tipo === 'AI Local' ? ' run locally (Ollama)' : ' via OpenRouter')
-                        . ($run->template ? ', prompt template "' . $run->template->name . '"' : '');
+                        . ($run->template ? ', prompt template "' . $run->template->name . '"' : '')
+                        . (!empty($run->reasoning_effort) ? ', reasoning effort ' . $run->reasoning_effort : '');
                 $lines[] = $phase . ' "' . $run->nome . '"' . ($run->data ? ' (' . \Illuminate\Support\Carbon::parse($run->data)->format('Y-m-d') . ')' : '') . ': ' . $who;
             }
 
@@ -326,7 +327,7 @@ class PrismaChecklist
                 continue;
             }
             $lines[] = 'Configuration "' . $c['name'] . '" (' . ($c['model'] ?: 'model not recorded') . ($c['template'] ? ', template "' . $c['template'] . '"' : '')
-                . ', temperature ' . ($c['temperature'] ?? 'n/a') . '): recall ' . $f($c['metrics']['recall'])
+                . ', temperature ' . ($c['temperature'] ?? 'n/a') . (!empty($c['reasoning_effort']) ? ', reasoning effort ' . $c['reasoning_effort'] : '') . '): recall ' . $f($c['metrics']['recall'])
                 . ' (95% CI ' . $f($c['ci']['recall']['low'] ?? null) . '-' . $f($c['ci']['recall']['high'] ?? null) . '), precision ' . $f($c['metrics']['precision'])
                 . ', kappa ' . $f($c['metrics']['kappa']) . ' (95% CI ' . $f($c['ci']['kappa']['low'] ?? null) . '-' . $f($c['ci']['kappa']['high'] ?? null) . ')'
                 . ', accuracy ' . $f($c['metrics']['accuracy']) . ($c['unparsed'] ? ', ' . $c['unparsed'] . ' responses not interpreted (counted as inclusions)' : '')

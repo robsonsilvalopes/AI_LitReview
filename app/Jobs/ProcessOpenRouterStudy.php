@@ -125,7 +125,7 @@ class ProcessOpenRouterStudy implements ShouldQueue
                 'Content-Type' => 'application/json',
                 'HTTP-Referer' => config('app.url'),
                 'X-Title' => 'AILitReview Screening',
-            ])->post('https://openrouter.ai/api/v1/chat/completions', [
+            ])->post('https://openrouter.ai/api/v1/chat/completions', array_merge([
                 'model' => $modelId,
                 'messages' => [
                     [
@@ -135,7 +135,7 @@ class ProcessOpenRouterStudy implements ShouldQueue
                 ],
                 // Screenings created before this setting existed keep their original value
                 'temperature' => $this->initialScreening->temperature ?? 0.7,
-            ]);
+            ], \App\Services\ReasoningEffort::requestParameters($this->initialScreening->reasoning_effort)));
             $requestEndTime = microtime(true);
             $duration = (int)(($requestEndTime - $requestStartTime) * 1000);
 
@@ -147,6 +147,7 @@ class ProcessOpenRouterStudy implements ShouldQueue
             $outputTokens = 0;
             $tokens = 0;
             $cost = 0.0;
+            $reasoningTokens = null;
 
             if (isset($responseData['usage'])) {
                 $usage = $responseData['usage'];
@@ -154,6 +155,8 @@ class ProcessOpenRouterStudy implements ShouldQueue
                 $outputTokens = (int) ($usage['completion_tokens'] ?? 0);
                 $tokens = (int) ($usage['total_tokens'] ?? ($inputTokens + $outputTokens));
                 $cost = (float) ($usage['cost'] ?? 0.0);
+                // Reasoning tokens are already part of completion_tokens and of the cost
+                $reasoningTokens = \App\Services\ReasoningEffort::tokensFrom($usage);
             }
 
             Log::info('ProcessOpenRouterStudy: API Response', [
@@ -246,6 +249,7 @@ class ProcessOpenRouterStudy implements ShouldQueue
                         'total_duration' => $studyDuration,
                         'input_tokens' => $studyInputTokens,
                         'output_tokens' => $studyOutputTokens,
+                        'reasoning_tokens' => $reasoningTokens,
                         'total_tokens' => $studyTotalTokens,
                         'cost' => $studyCost,
                         'updated_at' => now(),

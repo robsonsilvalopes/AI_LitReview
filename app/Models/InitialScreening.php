@@ -16,6 +16,7 @@ class InitialScreening extends Model
         'ai_model_id',
         'template_id',
         'temperature',
+        'reasoning_effort',
         'scope',
         'initial_calibration_id',
         'responsavel_id',

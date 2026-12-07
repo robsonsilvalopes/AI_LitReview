@@ -55,6 +55,17 @@ Searches in bibliographic databases are performed **outside** the tool; candidat
 
 ## What's new
 
+### Reasoning effort of the OpenRouter screenings
+
+AI OpenRouter screenings of the initial and final selection can set the model's **reasoning effort** (`initial_screenings.reasoning_effort`, `final_screenings.reasoning_effort`: `none`, `minimal`, `low`, `medium` or `high`). In title and abstract screening, `minimal` made the results much worse, while `low`, `medium` and `high` gave similar results, `medium` with the best recall (Heller et al., 2026, *Systematic Reviews* 15:314; full reference in the next section).
+
+- **Add Screening modal**: a **Reasoning effort** field after the temperature, shown only for AI OpenRouter and only when the chosen model lets the effort be chosen. Its options are the levels the model accepts, read from OpenRouter's model list (`GET /api/v1/models`, field `reasoning.supported_efforts`; a model with `reasoning.mandatory` can't use `none`) and cached for 6 hours (`app/Services/ReasoningEffort.php`). `medium` is preselected when available, otherwise the model's `reasoning.default_effort`. Choosing `minimal` shows a warning. Models that list no `supported_efforts` (for example some Claude and Gemini 2.5 models) don't show the field.
+- **Request**: with an effort, the chat/completions request carries `"reasoning": {"effort": "<level>"}`; without one (Human, AI Local, screenings created before this version) no parameter is sent, as before. Ollama jobs are unchanged.
+- **Fixed after creation**, like the model, template and temperature: the edit modal shows it read-only and the update endpoint refuses a different value, so every study of a screening is screened with the same configuration. Applying an approved configuration of the sample calibration to the rest keeps its effort.
+- **Traceability**: the effort appears in the screenings table (under the model), on the screening page, in the sample calibration card and report, in the PRISMA checklist suggestions for item 8 ("Recorded in the tool") and in a new **Screening** sheet of the screening's **Download XLS**, which lists the whole configuration.
+- **Tokens and cost**: reasoning tokens are charged as output; they are already part of the recorded output tokens and cost. They are also recorded on their own (`reasoning_tokens` of `initial_screening_study` and `final_screening_study`, from `usage.completion_tokens_details.reasoning_tokens`) and exported in the XLS.
+- **Tests** (`tests/Feature/ScreeningReasoningEffortTest.php`, `tests/Unit/ReasoningEffortTest.php`) run on a separate MySQL database, `ailitreview_test` (see `phpunit.xml`); `tests/TestCase.php` refuses any database whose name doesn't end in `_test`. Create it once with `CREATE DATABASE ailitreview_test` and grant the application user access.
+
 ### Sample calibration of the initial selection
 
 An optional check, turned on with **Sample calibration in the initial selection** when creating or editing the project (`projects.sample_calibration`). An AI screening configuration only screens the rest of the studies after it matches the human decisions on a random sample. With the option off, the Initial Selection page works as before; turning it off after use hides the card and keeps the sample, metrics and decisions.

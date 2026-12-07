@@ -17,6 +17,7 @@ class FinalScreening extends Model
         'ai_model_id',
         'template_id',
         'temperature',
+        'reasoning_effort',
         'responsavel_id',
         'data',
     ];
